@@ -1,0 +1,107 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --font-sans: "IBM Plex Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  --lab-canvas: #F4F5F7;
+  --lab-surface: #FFFFFF;
+  --lab-surface-alt: #EEF1F5;
+  --lab-stage-bg: #F8FAFC;
+  --lab-border: #D0D7DE;
+  --lab-border-strong: #94A3B8;
+  --lab-ink: #111827;
+  --lab-ink-muted: #334155;
+  --lab-ink-subtle: #64748B;
+  --lab-accent: #D95D00;
+  --lab-accent-hover: #B84E00;
+  --lab-accent-soft: #FFF3EB;
+  --lab-pass: #15803D;
+  --lab-pass-soft: #ECFDF3;
+  --lab-fail: #B91C1C;
+  --lab-fail-soft: #FEF2F2;
+  --lab-warn: #B45309;
+  --lab-warn-soft: #FFFBEB;
+  --lab-grid-line: rgba(15, 23, 42, 0.055);
+}
+
+.dark {
+  --lab-canvas: #0F1419;
+  --lab-surface: #171E26;
+  --lab-surface-alt: #1E2732;
+  --lab-stage-bg: #131A22;
+  --lab-border: #2B3642;
+  --lab-border-strong: #475569;
+  --lab-ink: #F1F5F9;
+  --lab-ink-muted: #CBD5E1;
+  --lab-ink-subtle: #94A3B8;
+  --lab-accent: #F97316;
+  --lab-accent-hover: #EA580C;
+  --lab-accent-soft: rgba(249, 115, 22, 0.14);
+  --lab-pass: #22C55E;
+  --lab-pass-soft: rgba(34, 197, 94, 0.14);
+  --lab-fail: #F87171;
+  --lab-fail-soft: rgba(239, 68, 68, 0.14);
+  --lab-warn: #F59E0B;
+  --lab-warn-soft: rgba(245, 158, 11, 0.14);
+  --lab-grid-line: rgba(148, 163, 184, 0.075);
+}
+
+.lab-grid-bg {
+  background-color: var(--lab-stage-bg);
+  background-image:
+    linear-gradient(to right, var(--lab-grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--lab-grid-line) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.metrology-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 2px;
+  background: var(--lab-border);
+  outline: none;
+}
+
+.metrology-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 20px;
+  border-radius: 2px;
+  background: var(--lab-accent);
+  border: 1px solid rgba(15, 23, 42, 0.35);
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: background-color 120ms ease, transform 120ms ease;
+}
+
+.metrology-slider::-webkit-slider-thumb:hover {
+  background: var(--lab-accent-hover);
+  transform: scale(1.04);
+}
+
+.metrology-slider::-moz-range-thumb {
+  width: 16px;
+  height: 20px;
+  border-radius: 2px;
+  background: var(--lab-accent);
+  border: 1px solid rgba(15, 23, 42, 0.35);
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+.metrology-slider:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid var(--lab-accent);
+  outline-offset: 2px;
+}
+
+.metrology-slider:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+
+# Next.js / Static Export
+.next/
+out/
+
+# Local deployment & tooling caches
+.vercel/
+.firebase/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Environment files
+.env
+.env*.local
+
+# Logs & OS artifacts
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
