@@ -1,0 +1,83 @@
+1
+00:00:01,500 --> 00:00:05,719
+01 / 11 • VISÃO GERAL — LABORATÓRIO METROLÓGICO — MetroLab: simulador interativo em Next.js com 12 instrumentos (4 categorias), tema claro de alta legibilidade e decomposição em tempo real.
+
+2
+00:00:05,719 --> 00:00:10,173
+02 / 11 • PAQUÍMETRO DIN 862 (0,05 mm) + LUPA PANORÂMICA — Ativando a Lupa Panorâmica em 27,00 mm (traço 0): todo o nônio (0 a 10) permanece visível com destaque âmbar da escala fixa e retículo verde de coincidência.
+
+3
+00:00:10,173 --> 00:00:15,088
+02 / 11 • SIMULAÇÃO DE ERRO DE PARALAXE — Inclinando o ângulo de visada (+18°), a leitura aparente desloca-se no nônio e o alerta de paralaxe é exibido. Ao alinhar em 0°, a leitura verdadeira é restaurada.
+
+4
+00:00:15,088 --> 00:00:19,611
+03 / 11 • PAQUÍMETRO 0,02 mm (LUPA DUPLA) E MODELO DIGITAL — No modelo 0,02 mm (50 divisões), a Lupa Dupla Sincronizada exibe o Zero do Nônio à esquerda e a Coincidência em zoom à direita.
+
+5
+00:00:19,611 --> 00:00:26,480
+03 / 11 • PAQUÍMETRO DIGITAL (mm/in, ZERO e HOLD) — O Paquímetro Digital oferece conversão mm/polegada (0,01 mm / 0,0005"), zeragem relativa em qualquer ponto (ZERO) e congelamento (HOLD).
+
+6
+00:00:26,480 --> 00:00:32,293
+04 / 11 • MICRÔMETRO EXTERNO 0,001 mm (DIN 863) — Micrômetro externo com arco forjado, placas isolantes térmicas, bainha 0,50 mm, tambor recartilhado e lupa ampliada destacando o nônio de 0,001 mm.
+
+7
+00:00:32,293 --> 00:00:36,796
+04 / 11 • MICRÔMETRO DE PROFUNDIDADE (ESCALA INVERTIDA) — No micrômetro de profundidade, a numeração da bainha cresce da direita para a esquerda (25 ← 0) exatamente como no instrumento real.
+
+8
+00:00:36,796 --> 00:00:41,348
+05 / 11 • TRAÇADOR DE ALTURA (0,02 mm SOBRE DESEMPENO DE GRANITO) — Traçador de altura com riscador de metal duro sobre desempeno de granito e Lupa Dupla vertical para leitura sem corte.
+
+9
+00:00:41,348 --> 00:00:46,663
+05 / 11 • TRENA METÁLICA (COMPENSAÇÃO DO GANCHO MÓVEL) — Na trena metálica de 1 mm, o gancho rebitado desloca-se automaticamente entre medição externa (tração) e interna (encosto).
+
+10
+00:00:46,663 --> 00:00:52,548
+05 / 11 • SÚBITO INTERNO (BALANÇO E PONTO DE INVERSÃO) — No súbito com relógio acoplado, oscilar a haste altera a corda no furo: o diâmetro real corresponde ao ponto de inversão (mínimo em 0°).
+
+11
+00:00:52,548 --> 00:00:59,157
+06 / 11 • RELÓGIO COMPARADOR ANALÓGICO E DIGITAL (PASSA / NÃO-PASSA) — Relógio Comparador DIN 878 com Lupa Dupla (ponteiro principal + contador de voltas) e versão Digital com barra de tendência e Passa/Não-Passa.
+
+12
+00:00:59,157 --> 00:01:03,540
+06 / 11 • RELÓGIO APALPADOR (SIMULAÇÃO DE ERRO DE COSSENO) — No Relógio Apalpador com ponta de rubi, inclinar a haste (20°) introduz erro de cosseno (×1,064) visível na geometria e no painel.
+
+13
+00:01:03,540 --> 00:01:07,554
+06 / 11 • RUGOSÍMETRO DIGITAL (Ra, Rz, CUT-OFF λc E PADRÕES ISO N4–N10) — O Rugosímetro exibe o perfil microgeométrico filtrado, os parâmetros Ra e Rz, a classe ISO 1302 e a comparação visual com padrões N4 a N10.
+
+14
+00:01:07,554 --> 00:01:11,846
+07 / 11 • GONIÔMETRO UNIVERSAL (NÔNIO CIRCULAR DE 5') — Na categoria Angular, o Goniômetro Universal exibe nônio circular de 5' com seta de sentido crescente, grau inteiro e retículo verde sem cortes.
+
+15
+00:01:11,846 --> 00:01:20,307
+07 / 11 • NÍVEL DE BOLHA (0,02 mm/m) E INCLINÔMETRO DIGITAL — O Nível de Bolha DIN 877 traz lupa panorâmica da ampola (-10 a +10 divisões) e cálculo do desnível na base; o Inclinômetro converte °, mm/m e %.
+
+16
+00:01:20,307 --> 00:01:27,139
+08 / 11 • PEÇA VIRTUAL COM DEFEITOS GEOMÉTRICOS (OVALIZAÇÃO) — Acoplando uma peça virtual com ovalização no Paquímetro e girando-a de 0° a 90° e 180°, a dimensão medida varia fisicamente com cálculo de TIR.
+
+17
+00:01:27,139 --> 00:01:35,158
+09 / 11 • AUTOAPRENDIZAGEM E DEMONSTRAÇÃO GUIADA INTERATIVA — Na aba Autoaprendizagem, o aluno estuda princípio, passo a passo, fontes de erro e acompanha a Demonstração Guiada que movimenta o instrumento.
+
+18
+00:01:35,158 --> 00:01:42,114
+10 / 11 • MODO EXERCÍCIOS, AUTOAVALIAÇÃO E REVELAÇÃO NA LUPA — No modo Exercícios o gabarito fica oculto na tela e na lupa. Ao registrar a medição, o sistema calcula erro, nota, diagnósticos e libera a inspeção na lupa.
+
+19
+00:01:42,114 --> 00:01:45,322
+10 / 11 • REVELAÇÃO DO GABARITO NA LUPA PÓS-EXERCÍCIO — Após a correção, o selo "Gabarito na Lupa" ativa o retículo verde mostrando exatamente a leitura correta sobre a escala.
+
+20
+00:01:45,322 --> 00:01:52,334
+11 / 11 • HISTÓRICO, RECUPERAÇÃO DE CORRUPÇÃO E MODO ESCURO — O painel de Histórico consolida KPIs por categoria e instrumento, recupera dados corrompidos com segurança e funciona nos temas Claro e Escuro.
+
+21
+00:01:52,334 --> 00:01:55,741
+VALIDAÇÃO CONCLUÍDA • METROLAB PRONTO PARA PRODUÇÃO — Todos os 12 instrumentos, lupas ópticas, peças virtuais, exercícios, histórico resiliente e temas Claro/Escuro validados sem erros.

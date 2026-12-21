@@ -8,6 +8,7 @@ out/
 # Local deployment & tooling caches
 .vercel/
 .firebase/
+.tmp-validation-video/
 coverage/
 *.tsbuildinfo
 next-env.d.ts
