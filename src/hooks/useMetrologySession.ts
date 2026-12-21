@@ -1,6 +1,12 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { canAccessStudentClasses, type DimensioUserProfile } from '@/domain/auth';
+import {
+  buildAssignmentExercises,
+  classifyDiagnosticTag,
+  type MetrologyAssignment,
+} from '@/domain/classroom';
 import {
   createDefaultInstrumentState,
   getInstrumentCatalogEntry,
@@ -38,8 +44,9 @@ import {
   isWorkpieceConforming,
   WORKPIECE_PRESETS,
 } from '@/domain/workpieces';
+import { getCloudAssignmentById, submitCloudAttempt } from '@/lib/firebase';
 
-export type WorkspaceTab = SessionMode | 'history';
+export type WorkspaceTab = 'home' | SessionMode | 'history' | 'classes' | 'teacher';
 export type ThemeMode = 'light' | 'dark';
 
 const THEME_STORAGE_KEY = 'metrolab_theme_v1';
@@ -58,7 +65,7 @@ function createRecordId(): string {
 }
 
 export function useMetrologySession() {
-  const [activeTab, setActiveTabState] = useState<WorkspaceTab>('free');
+  const [activeTab, setActiveTabState] = useState<WorkspaceTab>('home');
   const [mode, setMode] = useState<SessionMode>('free');
   const [instrumentId, setInstrumentId] = useState<InstrumentId>('caliper');
   const [difficulty, setDifficultyState] = useState<DifficultyLevel>('beginner');
@@ -69,6 +76,11 @@ export function useMetrologySession() {
     createDefaultWorkpiece('caliper')
   );
   const [exercise, setExercise] = useState<ExercisePrompt | null>(null);
+  const [activeAssignment, setActiveAssignment] = useState<MetrologyAssignment | null>(null);
+  const [assignmentExercises, setAssignmentExercises] = useState<ExercisePrompt[]>([]);
+  const [assignmentIndex, setAssignmentIndex] = useState<number>(0);
+  const [assignmentNotice, setAssignmentNotice] = useState<string | null>(null);
+  const [cloudSubmitStatus, setCloudSubmitStatus] = useState<string | null>(null);
   const [lastEvaluation, setLastEvaluation] = useState<EvaluationResult | null>(null);
   const [practiceEvaluation, setPracticeEvaluation] = useState<EvaluationResult | null>(null);
   const [guidedStepIndex, setGuidedStepIndex] = useState<number | null>(null);
@@ -77,6 +89,7 @@ export function useMetrologySession() {
   const [isHydrated, setIsHydrated] = useState(false);
 
   const recordedExerciseIdsRef = useRef<Set<string>>(new Set());
+  const questionStartedAtRef = useRef<number>(Date.now());
 
   // Safe client-side hydration for theme and resilient localStorage history
   useEffect(() => {
@@ -161,34 +174,120 @@ export function useMetrologySession() {
     [historyState.records]
   );
 
-  const launchExercise = useCallback(
-    (
-      targetInstrumentId: InstrumentId,
-      targetDifficulty: DifficultyLevel,
-      variantOverride?: string
-    ) => {
-      const nextExercise = generateExercise(targetInstrumentId, targetDifficulty, {
-        variantId: variantOverride,
-      });
+  const applyExercisePrompt = useCallback(
+    (nextExercise: ExercisePrompt, allowLoupe = true) => {
       const baseState = createDefaultInstrumentState(
-        targetInstrumentId,
+        nextExercise.instrumentId,
         nextExercise.variantId
       );
       const mergedState: InstrumentState = {
         ...baseState,
         ...nextExercise.initialState,
-        instrumentId: targetInstrumentId,
+        instrumentId: nextExercise.instrumentId,
         variantId: nextExercise.variantId,
         unit: nextExercise.unit,
+        magnifierOpen: allowLoupe ? Boolean(nextExercise.initialState.magnifierOpen) : false,
       };
+      setInstrumentId(nextExercise.instrumentId);
       setExercise(nextExercise);
       setInstrumentState(mergedState);
       setWorkpiece(nextExercise.workpiece);
       setLastEvaluation(null);
       setPracticeEvaluation(null);
       setGuidedStepIndex(null);
+      setCloudSubmitStatus(null);
+      questionStartedAtRef.current = Date.now();
     },
     []
+  );
+
+  const startAssignment = useCallback(
+    (assignment: MetrologyAssignment) => {
+      const list = buildAssignmentExercises(assignment);
+      if (list.length === 0) return;
+      setActiveAssignment(assignment);
+      setAssignmentExercises(list);
+      setAssignmentIndex(0);
+      setAssignmentNotice(null);
+      setDifficultyState(assignment.difficulty);
+      setMode('exercise');
+      setActiveTabState('exercise');
+      applyExercisePrompt(list[0], assignment.allowLoupe);
+    },
+    [applyExercisePrompt]
+  );
+
+  const nextAssignmentQuestion = useCallback(() => {
+    if (!activeAssignment || assignmentExercises.length === 0) return;
+    const nextIdx = assignmentIndex + 1;
+    if (nextIdx < assignmentExercises.length) {
+      setAssignmentIndex(nextIdx);
+      applyExercisePrompt(assignmentExercises[nextIdx], activeAssignment.allowLoupe);
+    } else {
+      setAssignmentNotice(
+        `Lista "${activeAssignment.title}" concluída (${assignmentExercises.length}/${assignmentExercises.length} questões)!`
+      );
+    }
+  }, [activeAssignment, applyExercisePrompt, assignmentExercises, assignmentIndex]);
+
+  const exitAssignment = useCallback(() => {
+    setActiveAssignment(null);
+    setAssignmentExercises([]);
+    setAssignmentIndex(0);
+    setAssignmentNotice(null);
+    setCloudSubmitStatus(null);
+  }, []);
+
+  // Support direct deep-link from DIMENSIO portal via `?assignmentId=XYZ`
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const assignmentId = params.get('assignmentId');
+    if (!assignmentId) return;
+
+    let cancelled = false;
+    void (async () => {
+      try {
+        const fetched = await getCloudAssignmentById(assignmentId);
+        if (cancelled) return;
+        if (fetched) {
+          startAssignment(fetched);
+        } else {
+          setAssignmentNotice(
+            `Atividade "${assignmentId}" não encontrada ou requer login como aluno aprovado na turma.`
+          );
+          setActiveTabState('home');
+        }
+      } catch {
+        if (!cancelled) {
+          setAssignmentNotice(
+            `Faça login com uma conta de aluno aprovada para abrir a atividade "${assignmentId}".`
+          );
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [startAssignment]);
+
+  const launchExercise = useCallback(
+    (
+      targetInstrumentId: InstrumentId,
+      targetDifficulty: DifficultyLevel,
+      variantOverride?: string
+    ) => {
+      setActiveAssignment(null);
+      setAssignmentExercises([]);
+      setAssignmentIndex(0);
+      setAssignmentNotice(null);
+      const nextExercise = generateExercise(targetInstrumentId, targetDifficulty, {
+        variantId: variantOverride,
+      });
+      applyExercisePrompt(nextExercise, true);
+    },
+    [applyExercisePrompt]
   );
 
   const selectInstrument = useCallback(
@@ -198,7 +297,12 @@ export function useMetrologySession() {
       setPracticeEvaluation(null);
       setLastEvaluation(null);
 
-      if (activeTab === 'history') {
+      if (
+        activeTab === 'history' ||
+        activeTab === 'home' ||
+        activeTab === 'classes' ||
+        activeTab === 'teacher'
+      ) {
         setActiveTabState(mode);
       }
 
@@ -252,7 +356,12 @@ export function useMetrologySession() {
   const setActiveTab = useCallback(
     (nextTab: WorkspaceTab) => {
       setActiveTabState(nextTab);
-      if (nextTab === 'history') {
+      if (
+        nextTab === 'history' ||
+        nextTab === 'home' ||
+        nextTab === 'classes' ||
+        nextTab === 'teacher'
+      ) {
         return;
       }
 
@@ -282,21 +391,35 @@ export function useMetrologySession() {
     [instrumentId, launchExercise, mode]
   );
 
-  const updateInstrumentState = useCallback((patch: Partial<InstrumentState>) => {
-    setPracticeEvaluation(null);
-    setInstrumentState((prev) => {
-      const next: InstrumentState = { ...prev, ...patch };
-      // If the user explicitly drags or steps rawValue while coupled, release workpiece lock so controls stay responsive
-      if (
-        patch.rawValue !== undefined &&
-        patch.coupledToWorkpiece === undefined &&
-        prev.coupledToWorkpiece
-      ) {
-        next.coupledToWorkpiece = false;
-      }
-      return next;
-    });
-  }, []);
+  const updateInstrumentState = useCallback(
+    (patch: Partial<InstrumentState>) => {
+      setPracticeEvaluation(null);
+      setInstrumentState((prev) => {
+        const sanitizedPatch: Partial<InstrumentState> = { ...patch };
+        // Respect assignment loupe lock while taking a graded evaluation
+        if (
+          activeAssignment &&
+          !activeAssignment.allowLoupe &&
+          mode === 'exercise' &&
+          !lastEvaluation &&
+          sanitizedPatch.magnifierOpen
+        ) {
+          sanitizedPatch.magnifierOpen = false;
+        }
+        const next: InstrumentState = { ...prev, ...sanitizedPatch };
+        // If the user explicitly drags or steps rawValue while coupled, release workpiece lock so controls stay responsive
+        if (
+          sanitizedPatch.rawValue !== undefined &&
+          sanitizedPatch.coupledToWorkpiece === undefined &&
+          prev.coupledToWorkpiece
+        ) {
+          next.coupledToWorkpiece = false;
+        }
+        return next;
+      });
+    },
+    [activeAssignment, lastEvaluation, mode]
+  );
 
   const selectWorkpiecePreset = useCallback(
     (presetId: string) => {
@@ -344,7 +467,10 @@ export function useMetrologySession() {
   );
 
   const submitExerciseAnswer = useCallback(
-    (submission: EvaluationSubmission): EvaluationResult | null => {
+    (
+      submission: EvaluationSubmission,
+      authUser?: DimensioUserProfile | null
+    ): EvaluationResult | null => {
       if (!exercise) return null;
 
       const result = evaluateMeasurement(
@@ -375,9 +501,10 @@ export function useMetrologySession() {
         !recordedExerciseIdsRef.current.has(exercise.id)
       ) {
         recordedExerciseIdsRef.current.add(exercise.id);
+        const timestamp = new Date().toISOString();
         const record: PerformanceRecord = {
           id: createRecordId(),
-          timestamp: new Date().toISOString(),
+          timestamp,
           instrumentId: exercise.instrumentId,
           variantId: exercise.variantId,
           category: exercise.category,
@@ -391,11 +518,45 @@ export function useMetrologySession() {
         };
         const updated = saveHistoryRecord(record);
         setHistoryState(updated);
+
+        // Sync graded assignment attempt to DIMENSIO Cloud Firestore when approved student
+        if (activeAssignment && canAccessStudentClasses(authUser) && authUser) {
+          const elapsed = Math.max(500, Date.now() - questionStartedAtRef.current);
+          const diagnosticTag = classifyDiagnosticTag(result, {
+            instrumentId: exercise.instrumentId,
+            parallaxAngleDeg: effectiveInstrumentState.parallaxAngleDeg,
+            cosineAngleDeg: effectiveInstrumentState.cosineAngleDeg,
+          });
+          void submitCloudAttempt({
+            classId: activeAssignment.classId,
+            assignmentId: activeAssignment.id,
+            studentId: authUser.uid,
+            studentName: authUser.name,
+            instrumentId: exercise.instrumentId,
+            variantId: exercise.variantId,
+            expectedValue: exercise.expectedValue,
+            submittedValue: result.submittedValue,
+            isCorrect: result.isPassed,
+            diagnosticTag,
+            timeSpentMs: elapsed,
+            timestamp,
+            score: result.score,
+          })
+            .then(() => {
+              setCloudSubmitStatus('Tentativa sincronizada com o Painel Docente DIMENSIO.');
+            })
+            .catch(() => {
+              setCloudSubmitStatus(
+                'Salvo localmente; não foi possível sincronizar esta tentativa na nuvem.'
+              );
+            });
+        }
       }
 
       return result;
     },
     [
+      activeAssignment,
       effectiveInstrumentState.cosineAngleDeg,
       effectiveInstrumentState.parallaxAngleDeg,
       effectiveInstrumentState.rockAngleDeg,
@@ -563,6 +724,11 @@ export function useMetrologySession() {
     workpieceTir,
     workpieceConforming,
     exercise,
+    activeAssignment,
+    assignmentExercises,
+    assignmentIndex,
+    assignmentNotice,
+    cloudSubmitStatus,
     lastEvaluation,
     practiceEvaluation,
     guidedStepIndex,
@@ -586,6 +752,9 @@ export function useMetrologySession() {
     selectWorkpiecePreset,
     updateWorkpiece,
     startNewExercise,
+    startAssignment,
+    nextAssignmentQuestion,
+    exitAssignment,
     jumpToInstrumentExercise,
     submitExerciseAnswer,
     submitPracticeCheck,

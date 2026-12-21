@@ -52,6 +52,7 @@ interface InstrumentStageProps {
   workpieceTir: number;
   mode: SessionMode;
   hideAnswerHints: boolean;
+  loupeLocked?: boolean;
   activeGuidedStep: { step: GuidedDemoStep; index: number; total: number } | null;
   onSelectVariant: (variantId: string) => void;
   onStateChange: (patch: Partial<InstrumentState>) => void;
@@ -129,6 +130,7 @@ export function InstrumentStage({
   workpieceTir,
   mode,
   hideAnswerHints,
+  loupeLocked = false,
   activeGuidedStep,
   onSelectVariant,
   onStateChange,
@@ -235,21 +237,34 @@ export function InstrumentStage({
                 )}
                 <button
                   type="button"
-                  onClick={() => onStateChange({ magnifierOpen: !state.magnifierOpen })}
+                  disabled={loupeLocked}
+                  onClick={() => {
+                    if (!loupeLocked) {
+                      onStateChange({ magnifierOpen: !state.magnifierOpen });
+                    }
+                  }}
                   aria-pressed={state.magnifierOpen}
                   title={
-                    state.magnifierOpen
-                      ? 'Fechar lupa óptica de ampliação da escala'
-                      : 'Abrir lupa óptica para inspecionar as graduações da escala com ampliação'
+                    loupeLocked
+                      ? 'Lupa óptica bloqueada pelo professor nesta atividade avaliativa'
+                      : state.magnifierOpen
+                        ? 'Fechar lupa óptica de ampliação da escala'
+                        : 'Abrir lupa óptica para inspecionar as graduações da escala com ampliação'
                   }
-                  className={`inline-flex items-center gap-1.5 rounded-sm border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
-                    state.magnifierOpen
-                      ? 'border-[var(--lab-accent)] bg-[var(--lab-accent)] text-white'
-                      : 'border-[var(--lab-border)] bg-[var(--lab-surface-alt)] text-[var(--lab-ink)] hover:border-[var(--lab-border-strong)]'
+                  className={`inline-flex items-center gap-1.5 rounded-sm border px-2.5 py-1.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-55 ${
+                    loupeLocked
+                      ? 'border-[#DC2626]/40 bg-[#DC2626]/10 text-[#DC2626] dark:text-red-400'
+                      : state.magnifierOpen
+                        ? 'border-[var(--lab-accent)] bg-[var(--lab-accent)] text-white'
+                        : 'border-[var(--lab-border)] bg-[var(--lab-surface-alt)] text-[var(--lab-ink)] hover:border-[var(--lab-border-strong)]'
                   }`}
                 >
                   <Search className="h-3.5 w-3.5" />
-                  <span>Lupa {state.magnifierOpen ? 'Ativa' : ''}</span>
+                  <span>
+                    {loupeLocked
+                      ? 'Lupa Bloqueada'
+                      : `Lupa ${state.magnifierOpen ? 'Ativa' : ''}`}
+                  </span>
                 </button>
               </div>
             )}

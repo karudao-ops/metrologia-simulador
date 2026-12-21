@@ -1,0 +1,155 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userDocPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function hasUserProfile() {
+      return isSignedIn() && exists(userDocPath(request.auth.uid));
+    }
+
+    function myProfile() {
+      return get(userDocPath(request.auth.uid)).data;
+    }
+
+    function isApproved() {
+      return hasUserProfile() && myProfile().status == 'approved';
+    }
+
+    function isAdmin() {
+      return isApproved() && myProfile().role == 'admin';
+    }
+
+    function isTeacherOrAdmin() {
+      return isApproved() && myProfile().role in ['teacher', 'admin'];
+    }
+
+    function isApprovedStudent() {
+      return isApproved() && myProfile().role == 'student';
+    }
+
+    function classDoc(classId) {
+      return get(/databases/$(database)/documents/classes/$(classId)).data;
+    }
+
+    function isValidRole(role) {
+      return role in ['student', 'teacher', 'admin'];
+    }
+
+    function isValidStatus(status) {
+      return status in ['pending', 'approved', 'suspended'];
+    }
+
+    // ==================== SHARED DIMENSIO USERS ====================
+    match /users/{uid} {
+      // Users read their own profile; approved teachers/admins read profiles for classroom & approval panels
+      allow read: if isSignedIn() && (request.auth.uid == uid || isTeacherOrAdmin());
+
+      // Self-registration is strictly forced to role == 'student' and status == 'pending'
+      allow create: if isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.data.uid == uid
+        && request.resource.data.role == 'student'
+        && request.resource.data.status == 'pending';
+
+      // ONLY approved admins can alter role or status (prevents self-promotion to teacher/admin)
+      // Regular users may only update their own non-privileged name / registrationId / lastLoginAt
+      allow update: if (
+        isAdmin()
+        && isValidRole(request.resource.data.role)
+        && isValidStatus(request.resource.data.status)
+        && request.resource.data.uid == resource.data.uid
+      ) || (
+        isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.status == resource.data.status
+        && request.resource.data.email == resource.data.email
+      );
+
+      allow delete: if isAdmin() && request.auth.uid != uid;
+    }
+
+    // ==================== UNIFIED DIMENSIO CLASSES ====================
+    match /classes/{classId} {
+      // Teachers/admins read their classes (or all for admin); approved students read active classes (to join via inviteCode or view enrolled)
+      allow read: if isAdmin()
+        || (isTeacherOrAdmin() && resource.data.teacherId == request.auth.uid)
+        || (isApprovedStudent() && resource.data.active == true);
+
+      // Approved teachers/admins create classes bound to their own teacherId
+      allow create: if isTeacherOrAdmin()
+        && request.resource.data.teacherId == request.auth.uid
+        && request.resource.data.modules is list;
+
+      // Teachers update ONLY their own classes; approved students may join by appending ONLY their own uid to studentIds
+      allow update: if isAdmin()
+        || (
+          isTeacherOrAdmin()
+          && resource.data.teacherId == request.auth.uid
+          && request.resource.data.teacherId == resource.data.teacherId
+        )
+        || (
+          isApprovedStudent()
+          && resource.data.active == true
+          && request.resource.data.teacherId == resource.data.teacherId
+          && request.resource.data.inviteCode == resource.data.inviteCode
+          && request.resource.data.name == resource.data.name
+          && request.resource.data.institution == resource.data.institution
+          && request.resource.data.modules == resource.data.modules
+          && request.resource.data.active == resource.data.active
+          && request.resource.data.studentIds.hasAll(resource.data.studentIds)
+          && request.resource.data.studentIds.hasAny([request.auth.uid])
+          && request.resource.data.studentIds.size() <= resource.data.studentIds.size() + 1
+        );
+
+      allow delete: if isAdmin()
+        || (isTeacherOrAdmin() && resource.data.teacherId == request.auth.uid);
+    }
+
+    // ==================== METROLOGY ASSIGNMENTS ====================
+    match /assignments/{assignmentId} {
+      // Approved teachers read their own assignments; approved students read assignments for their enrolled class
+      // or direct links when class is active
+      allow read: if isAdmin()
+        || (isTeacherOrAdmin() && resource.data.teacherId == request.auth.uid)
+        || (isApprovedStudent() && request.auth.uid in classDoc(resource.data.classId).studentIds);
+
+      allow create: if isTeacherOrAdmin()
+        && request.resource.data.teacherId == request.auth.uid
+        && request.resource.data.module == 'metrology'
+        && classDoc(request.resource.data.classId).teacherId == request.auth.uid;
+
+      allow update, delete: if isAdmin()
+        || (isTeacherOrAdmin() && resource.data.teacherId == request.auth.uid);
+    }
+
+    // ==================== METROLOGY ATTEMPTS ====================
+    match /attempts/{attemptId} {
+      // Students read their own attempts; teachers read ONLY attempts belonging to classes they own
+      allow read: if isAdmin()
+        || (isSignedIn() && resource.data.studentId == request.auth.uid)
+        || (isTeacherOrAdmin() && classDoc(resource.data.classId).teacherId == request.auth.uid);
+
+      // Approved students record attempts ONLY with their own uid and for classes they belong to
+      allow create: if isApprovedStudent()
+        && request.resource.data.studentId == request.auth.uid
+        && request.resource.data.module == 'metrology'
+        && request.auth.uid in classDoc(request.resource.data.classId).studentIds;
+
+      allow update, delete: if isAdmin();
+    }
+
+    // Default deny for everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

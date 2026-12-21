@@ -2,9 +2,9 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'MetroLab — Simulador Interativo de Metrologia',
+  title: 'MetroLab • DIMENSIO — Simulador Interativo de Metrologia',
   description:
-    'Simulador educacional de alta precisão para instrumentos de metrologia linear, comparação geométrica, medição angular e nível de precisão.',
+    'Simulador educacional de alta precisão integrado ao ecossistema DIMENSIO para ensino de metrologia linear, geométrica, angular e nivelamento.',
 };
 
 export default function RootLayout({

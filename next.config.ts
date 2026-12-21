@@ -12,6 +12,12 @@ const nextConfig: NextConfig = {
         },
       }
     : {}),
+  webpack: (config) => {
+    if (isStaticExport) {
+      config.cache = false;
+    }
+    return config;
+  },
 };
 
 export default nextConfig;

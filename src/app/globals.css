@@ -1,10 +1,16 @@
+@import url("https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600;700;800&display=swap");
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
-  --font-sans: "IBM Plex Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-sans: "Inter", "IBM Plex Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, ui-monospace, SFMono-Regular, monospace;
+  --font-kpi: "Chakra Petch", "JetBrains Mono", "Segoe UI", sans-serif;
+}
+
+.font-kpi {
+  font-family: var(--font-kpi);
 }
 
 :root {
@@ -22,10 +28,12 @@
   --lab-accent-soft: #FFF3EB;
   --lab-pass: #15803D;
   --lab-pass-soft: #ECFDF3;
-  --lab-fail: #B91C1C;
+  --lab-fail: #DC2626;
   --lab-fail-soft: #FEF2F2;
   --lab-warn: #B45309;
   --lab-warn-soft: #FFFBEB;
+  --dimensio-graphite: #181C22;
+  --dimensio-gold: #D4A017;
   --lab-grid-line: rgba(15, 23, 42, 0.055);
 }
 
@@ -48,6 +56,8 @@
   --lab-fail-soft: rgba(239, 68, 68, 0.14);
   --lab-warn: #F59E0B;
   --lab-warn-soft: rgba(245, 158, 11, 0.14);
+  --dimensio-graphite: #181C22;
+  --dimensio-gold: #EAB308;
   --lab-grid-line: rgba(148, 163, 184, 0.075);
 }
 
@@ -104,4 +114,21 @@
 .metrology-slider:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+@media print {
+  header,
+  aside,
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only-header {
+    display: block !important;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #111827 !important;
+  }
 }

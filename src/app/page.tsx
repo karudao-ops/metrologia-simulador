@@ -1,18 +1,32 @@
 'use client';
 
 import { useState } from 'react';
+import { ArrowRight, CheckCircle2, ClipboardList, X } from 'lucide-react';
+import { AuthModal } from '@/components/auth/AuthModal';
+import { WelcomePortal } from '@/components/home/WelcomePortal';
 import { InstrumentStage } from '@/components/instruments/InstrumentStage';
 import { CategorySidebar } from '@/components/layout/CategorySidebar';
 import { TopHeader } from '@/components/layout/TopHeader';
 import { HistoryDashboard } from '@/components/panels/HistoryDashboard';
 import { InstructionsPanel } from '@/components/panels/InstructionsPanel';
 import { ResultsPanel } from '@/components/panels/ResultsPanel';
+import { MyClassesPanel } from '@/components/student/MyClassesPanel';
+import { TeacherDashboard } from '@/components/teacher/TeacherDashboard';
+import { useDimensioAuth } from '@/hooks/useDimensioAuth';
 import { useMetrologySession } from '@/hooks/useMetrologySession';
 
 export default function HomePage() {
+  const auth = useDimensioAuth();
   const session = useMetrologySession();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authModalView, setAuthModalView] = useState<'login' | 'register'>('login');
+
+  const openAuthModal = (initialView: 'login' | 'register' = 'login') => {
+    setAuthModalView(initialView);
+    setAuthModalOpen(true);
+  };
 
   const activeGuidedStep =
     session.guidedStepIndex !== null &&
@@ -23,6 +37,16 @@ export default function HomePage() {
           total: session.lesson.guidedDemo.steps.length,
         }
       : null;
+
+  const isFullWidthView =
+    session.activeTab === 'home' ||
+    session.activeTab === 'teacher' ||
+    session.activeTab === 'classes';
+
+  const isLoupeLocked =
+    Boolean(session.activeAssignment && !session.activeAssignment.allowLoupe) &&
+    session.mode === 'exercise' &&
+    !session.lastEvaluation;
 
   return (
     <div className="flex min-h-screen flex-col bg-[var(--lab-canvas)] text-[var(--lab-ink)]">
@@ -36,22 +60,70 @@ export default function HomePage() {
         totalAttempts={session.performanceSummary.totalAttempts}
         hasHistoryWarning={session.historyState.wasRecovered}
         onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
+        user={auth.user}
+        access={auth.access}
+        onOpenAuth={openAuthModal}
+        onLogout={() => {
+          void auth.logout();
+          if (session.activeTab === 'teacher' || session.activeTab === 'classes') {
+            session.setActiveTab('home');
+          }
+        }}
       />
 
       <div className="flex min-h-0 flex-1">
-        <CategorySidebar
-          selectedInstrumentId={session.instrumentId}
-          onSelectInstrument={session.selectInstrument}
-          instrumentStats={session.performanceSummary.byInstrument}
-          isCollapsed={sidebarCollapsed}
-          onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
-          mobileOpen={mobileSidebarOpen}
-          onCloseMobile={() => setMobileSidebarOpen(false)}
-        />
+        {!isFullWidthView && (
+          <CategorySidebar
+            selectedInstrumentId={session.instrumentId}
+            onSelectInstrument={session.selectInstrument}
+            instrumentStats={session.performanceSummary.byInstrument}
+            isCollapsed={sidebarCollapsed}
+            onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
+            mobileOpen={mobileSidebarOpen}
+            onCloseMobile={() => setMobileSidebarOpen(false)}
+          />
+        )}
 
         <main className="min-w-0 flex-1 p-3 sm:p-4 lg:p-5">
           <div className="mx-auto max-w-[1440px]">
-            {session.activeTab === 'history' ? (
+            {session.assignmentNotice && (
+              <div className="mb-4 flex items-center justify-between gap-2 rounded-sm border border-[#D4A017]/50 bg-[#D4A017]/10 px-4 py-2.5 text-xs font-medium text-[#92400E] dark:text-[#FDE047]">
+                <span>{session.assignmentNotice}</span>
+                <button
+                  type="button"
+                  onClick={session.exitAssignment}
+                  className="text-[var(--lab-ink-muted)] hover:text-[var(--lab-ink)]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+
+            {session.activeTab === 'home' ? (
+              <WelcomePortal
+                user={auth.user}
+                access={auth.access}
+                onEnterSimulator={(targetId) => {
+                  if (targetId) {
+                    session.selectInstrument(targetId);
+                  }
+                  session.setActiveTab('free');
+                }}
+                onOpenAuth={openAuthModal}
+                onOpenTeacherDashboard={() => session.setActiveTab('teacher')}
+                onOpenStudentClasses={() => session.setActiveTab('classes')}
+              />
+            ) : session.activeTab === 'teacher' && auth.access.canAccessTeacherDashboard && auth.user ? (
+              <TeacherDashboard
+                user={auth.user}
+                onPreviewAssignment={(assignment) => session.startAssignment(assignment)}
+              />
+            ) : session.activeTab === 'classes' && auth.access.canAccessStudentClasses && auth.user ? (
+              <MyClassesPanel
+                user={auth.user}
+                onStartAssignment={(assignment) => session.startAssignment(assignment)}
+              />
+            ) : session.activeTab === 'history' ? (
               <HistoryDashboard
                 historyState={session.historyState}
                 summary={session.performanceSummary}
@@ -63,6 +135,48 @@ export default function HomePage() {
               />
             ) : (
               <div className="space-y-4">
+                {/* Active DIMENSIO Assignment Banner */}
+                {session.activeAssignment && session.mode === 'exercise' && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-slate-700 bg-[#181C22] px-4 py-2.5 text-xs text-white">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <ClipboardList className="h-4 w-4 text-[#EAB308]" />
+                      <span className="font-bold text-[#EAB308]">
+                        {session.activeAssignment.title}
+                      </span>
+                      <span className="rounded-sm bg-slate-800 px-2 py-0.5 font-mono text-[11px] font-bold">
+                        Questão {session.assignmentIndex + 1} de{' '}
+                        {session.assignmentExercises.length}
+                      </span>
+                      {session.cloudSubmitStatus && (
+                        <span className="inline-flex items-center gap-1 text-[11px] text-emerald-300">
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          {session.cloudSubmitStatus}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      {session.assignmentIndex < session.assignmentExercises.length - 1 && (
+                        <button
+                          type="button"
+                          onClick={session.nextAssignmentQuestion}
+                          className="inline-flex items-center gap-1 rounded-sm bg-[#D95D00] px-3 py-1 font-bold text-white hover:bg-[#B84E00]"
+                        >
+                          Próxima Questão
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={session.exitAssignment}
+                        className="rounded-sm border border-slate-600 px-2.5 py-1 text-slate-300 hover:border-slate-400 hover:text-white"
+                      >
+                        Sair da Lista
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 <InstrumentStage
                   catalogEntry={session.catalogEntry}
                   variant={session.variant}
@@ -74,6 +188,7 @@ export default function HomePage() {
                   workpieceTir={session.workpieceTir}
                   mode={session.mode}
                   hideAnswerHints={session.mode === 'exercise' && !session.lastEvaluation}
+                  loupeLocked={isLoupeLocked}
                   activeGuidedStep={activeGuidedStep}
                   onSelectVariant={session.selectVariant}
                   onStateChange={session.updateInstrumentState}
@@ -114,9 +229,13 @@ export default function HomePage() {
                       practiceEvaluation={session.practiceEvaluation}
                       isAnalogInstrument={session.variant.technology === 'analog'}
                       onOpenLoupe={() => session.updateInstrumentState({ magnifierOpen: true })}
-                      onSubmitExercise={session.submitExerciseAnswer}
+                      onSubmitExercise={(sub) => session.submitExerciseAnswer(sub, auth.user)}
                       onSubmitPractice={session.submitPracticeCheck}
-                      onNextExercise={() => session.startNewExercise()}
+                      onNextExercise={() =>
+                        session.activeAssignment
+                          ? session.nextAssignmentQuestion()
+                          : session.startNewExercise()
+                      }
                     />
                   </div>
                 </div>
@@ -125,6 +244,13 @@ export default function HomePage() {
           </div>
         </main>
       </div>
+
+      <AuthModal
+        isOpen={authModalOpen}
+        initialView={authModalView}
+        auth={auth}
+        onClose={() => setAuthModalOpen(false)}
+      />
     </div>
   );
 }
