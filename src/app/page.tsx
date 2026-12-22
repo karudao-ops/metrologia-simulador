@@ -6,6 +6,7 @@ import { AuthModal } from '@/components/auth/AuthModal';
 import { CheckoutModal } from '@/components/billing/CheckoutModal';
 import { CertificatePrintView } from '@/components/certificates/CertificatePrintView';
 import { CertificateVerifyModal } from '@/components/certificates/CertificateVerifyModal';
+import { CreditsPage } from '@/components/credits/CreditsPage';
 import { InstrumentStage } from '@/components/instruments/InstrumentStage';
 import { MetroLabLanding } from '@/components/landing/MetroLabLanding';
 import { CategorySidebar } from '@/components/layout/CategorySidebar';
@@ -152,7 +153,8 @@ export default function HomePage() {
     session.activeTab === 'home' ||
     session.activeTab === 'tracks' ||
     session.activeTab === 'teacher' ||
-    session.activeTab === 'classes';
+    session.activeTab === 'classes' ||
+    session.activeTab === 'credits';
 
   const isLoupeLocked =
     Boolean(session.activeAssignment && !session.activeAssignment.allowLoupe) &&
@@ -272,6 +274,15 @@ export default function HomePage() {
                 onOpenAuth={openAuthModal}
                 onOpenTeacherDashboard={() => session.setActiveTab('teacher')}
                 onOpenStudentClasses={() => session.setActiveTab('classes')}
+                onOpenCredits={() => session.setActiveTab('credits')}
+              />
+            ) : session.activeTab === 'credits' ? (
+              <CreditsPage
+                onBackToBench={() => session.setActiveTab('free')}
+                onOpenVerifyCertificate={() => {
+                  setVerifyInitialCode(null);
+                  setVerifyModalOpen(true);
+                }}
               />
             ) : session.activeTab === 'teacher' && auth.access.canAccessTeacherDashboard && auth.user ? (
               <TeacherDashboard
@@ -474,6 +485,53 @@ export default function HomePage() {
               </div>
             )}
           </div>
+
+          {/* Global Institutional Creator Footer (visible on every non-projection screen) */}
+          {!projectionMode && session.activeTab !== 'home' && (
+            <footer className="mt-8 border-t border-[var(--lab-border)] bg-[var(--lab-surface)] px-4 py-3 text-[11px] text-[var(--lab-ink-muted)] lg:px-6">
+              <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className="font-bold text-[var(--lab-ink)]"
+                    style={{ fontFamily: "'Chakra Petch', sans-serif" }}
+                  >
+                    DIMENSIO <span className="text-[#B70011]">•</span> MetroLab
+                  </span>
+                  <span className="text-[var(--lab-ink-subtle)]">|</span>
+                  <span>
+                    © 2026 Criado por <strong className="text-[var(--lab-ink)]">Wellington Norberto</strong>
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-3 font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => session.setActiveTab('credits')}
+                    className="text-[var(--lab-ink)] hover:text-[#B70011] dark:hover:text-[#D4AF37]"
+                  >
+                    Sobre &amp; Créditos
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVerifyInitialCode(null);
+                      setVerifyModalOpen(true);
+                    }}
+                    className="text-[var(--lab-ink-muted)] hover:text-[var(--lab-ink)]"
+                  >
+                    Validar Certificado
+                  </button>
+                  <a
+                    href="https://dimensio-desenho-tecnico.vercel.app/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[var(--lab-ink-muted)] hover:text-[var(--lab-ink)]"
+                  >
+                    Portal DIMENSIO
+                  </a>
+                </div>
+              </div>
+            </footer>
+          )}
         </main>
       </div>
 

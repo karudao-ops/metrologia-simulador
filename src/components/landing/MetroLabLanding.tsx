@@ -45,6 +45,7 @@ interface MetroLabLandingProps {
   onOpenAuth: (initialView?: 'login' | 'register') => void;
   onOpenTeacherDashboard: () => void;
   onOpenStudentClasses: () => void;
+  onOpenCredits: () => void;
 }
 
 type PreviewFeature = 'loupe' | 'parallax' | 'defects';
@@ -124,6 +125,7 @@ export function MetroLabLanding({
   onOpenAuth,
   onOpenTeacherDashboard,
   onOpenStudentClasses,
+  onOpenCredits,
 }: MetroLabLandingProps) {
   const [videoFailed, setVideoFailed] = useState(false);
   const [activePreview, setActivePreview] = useState<PreviewFeature>('loupe');
@@ -855,11 +857,19 @@ export function MetroLabLanding({
               <span>MetroLab</span>
             </div>
             <p className="mt-1 text-[11px] text-[var(--lab-ink-subtle)]">
-              Simulador Educacional de Metrologia Industrial (DIN / ISO) • Uso acadêmico e formação técnica.
+              Simulador Educacional de Metrologia Industrial (DIN / ISO) • © 2026 Criado por{' '}
+              <strong className="text-[var(--lab-ink)]">Wellington Norberto</strong>.
             </p>
           </div>
 
           <nav aria-label="Links institucionais" className="flex flex-wrap items-center gap-4 font-semibold">
+            <button
+              type="button"
+              onClick={onOpenCredits}
+              className="text-[var(--lab-ink)] hover:text-[#B70011] dark:hover:text-[#D4AF37]"
+            >
+              Sobre &amp; Créditos
+            </button>
             <button
               type="button"
               onClick={onOpenVerifyCertificate}

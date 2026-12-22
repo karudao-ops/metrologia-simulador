@@ -56,7 +56,14 @@ import {
 } from '@/domain/workpieces';
 import { getCloudAssignmentById, submitCloudAttempt } from '@/lib/firebase';
 
-export type WorkspaceTab = 'home' | SessionMode | 'tracks' | 'history' | 'classes' | 'teacher';
+export type WorkspaceTab =
+  | 'home'
+  | SessionMode
+  | 'tracks'
+  | 'history'
+  | 'classes'
+  | 'teacher'
+  | 'credits';
 export type ThemeMode = 'light' | 'dark';
 
 export interface ActiveTrackRun {
@@ -461,7 +468,8 @@ export function useMetrologySession() {
         nextTab === 'tracks' ||
         nextTab === 'home' ||
         nextTab === 'classes' ||
-        nextTab === 'teacher'
+        nextTab === 'teacher' ||
+        nextTab === 'credits'
       ) {
         return;
       }

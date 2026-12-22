@@ -107,7 +107,8 @@ export function TopHeader({
           {activeTab !== 'home' &&
             activeTab !== 'tracks' &&
             activeTab !== 'teacher' &&
-            activeTab !== 'classes' && (
+            activeTab !== 'classes' &&
+            activeTab !== 'credits' && (
             <button
               type="button"
               onClick={onOpenMobileSidebar}
@@ -210,7 +211,8 @@ export function TopHeader({
           {activeTab !== 'home' &&
             activeTab !== 'tracks' &&
             activeTab !== 'teacher' &&
-            activeTab !== 'classes' && (
+            activeTab !== 'classes' &&
+            activeTab !== 'credits' && (
             <div
               className="hidden items-center gap-1.5 rounded-sm border border-[var(--lab-border)] bg-[var(--lab-surface-alt)] px-2.5 py-1 2xl:flex"
               title={`${catalogEntry.name} — ${variant.label}`}
