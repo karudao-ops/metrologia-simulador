@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useId, useRef, useState } from 'react';
+import { Caliper005PrecisionView } from '@/components/instruments/linear/Caliper005PrecisionView';
 import {
   computeLinearScaleLoupeViewport,
   computeVernierLoupeViewport,
@@ -77,7 +78,14 @@ function getVernierGeometry(variantId: string): VernierGeometry {
   }
 }
 
-export function CaliperInstrument({
+export function CaliperInstrument(props: InstrumentRenderProps) {
+  if (props.variant.id === 'analog-005') {
+    return <Caliper005PrecisionView {...props} />;
+  }
+  return <CaliperStandardInstrument {...props} />;
+}
+
+function CaliperStandardInstrument({
   variant,
   state,
   reading,
