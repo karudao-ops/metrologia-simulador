@@ -5,6 +5,8 @@ import {
   Eye,
   Link2,
   Link2Off,
+  Minimize2,
+  Presentation,
   RotateCcw,
   Search,
   Sliders,
@@ -53,6 +55,8 @@ interface InstrumentStageProps {
   mode: SessionMode;
   hideAnswerHints: boolean;
   loupeLocked?: boolean;
+  projectionMode?: boolean;
+  onToggleProjectionMode?: () => void;
   activeGuidedStep: { step: GuidedDemoStep; index: number; total: number } | null;
   onSelectVariant: (variantId: string) => void;
   onStateChange: (patch: Partial<InstrumentState>) => void;
@@ -131,6 +135,8 @@ export function InstrumentStage({
   mode,
   hideAnswerHints,
   loupeLocked = false,
+  projectionMode = false,
+  onToggleProjectionMode,
   activeGuidedStep,
   onSelectVariant,
   onStateChange,
@@ -219,8 +225,38 @@ export function InstrumentStage({
             <p className="mt-0.5 text-xs text-[var(--lab-ink-subtle)]">{catalogEntry.summary}</p>
           </div>
 
-          {/* Right Stage Tools: Lupa + Unit Switcher */}
+          {/* Right Stage Tools: Lupa + Modo Projeção + Unit Switcher */}
           <div className="flex flex-wrap items-center gap-2">
+            {onToggleProjectionMode && (
+              <button
+                type="button"
+                onClick={onToggleProjectionMode}
+                aria-pressed={projectionMode}
+                title={
+                  projectionMode
+                    ? 'Sair do Modo Projeção (ou pressione ESC)'
+                    : 'Ampliar instrumento e lupa em tela cheia para datashow ou lousa digital'
+                }
+                className={`inline-flex items-center gap-1.5 rounded-sm border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                  projectionMode
+                    ? 'border-[#B70011] bg-[#B70011] text-white hover:bg-[#99000E]'
+                    : 'border-[var(--lab-border)] bg-[#1E2025] text-[#D4AF37] hover:bg-slate-800'
+                }`}
+              >
+                {projectionMode ? (
+                  <>
+                    <Minimize2 className="h-3.5 w-3.5" />
+                    <span>Sair da Projeção (ESC)</span>
+                  </>
+                ) : (
+                  <>
+                    <Presentation className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Modo Projeção</span>
+                  </>
+                )}
+              </button>
+            )}
+
             {variant.technology === 'analog' && (
               <div className="flex items-center gap-1.5">
                 {mode === 'exercise' && !hideAnswerHints && (
@@ -327,7 +363,18 @@ export function InstrumentStage({
       </div>
 
       {/* Central SVG Stage */}
-      <div className="lab-grid-bg relative flex min-h-[340px] flex-col items-center justify-center overflow-x-auto px-3 py-5 sm:min-h-[390px] sm:px-6">
+      <div
+        className={`lab-grid-bg relative flex flex-col items-center justify-center overflow-x-auto px-3 py-5 sm:px-6 ${
+          projectionMode ? 'min-h-[72vh] px-4 py-8 sm:px-10' : 'min-h-[340px] sm:min-h-[390px]'
+        }`}
+      >
+        {/* Classroom Projection Mode Watermark */}
+        {projectionMode && (
+          <div className="pointer-events-none absolute right-4 top-3 z-20 rounded-sm border border-[#D4AF37]/60 bg-[#1E2025]/95 px-3 py-1 font-mono text-[11px] font-bold text-[#D4AF37] shadow-md">
+            MetroLab • Pratique em casa: metrologia-simulador-well.web.app
+          </div>
+        )}
+
         {activeGuidedStep && (
           <div className="mb-3 flex w-full max-w-3xl items-center justify-between gap-2 rounded-sm border border-[var(--lab-accent)]/40 bg-[var(--lab-surface)]/95 px-3 py-1.5 text-xs shadow-xs">
             <div className="flex items-center gap-2">
@@ -354,7 +401,11 @@ export function InstrumentStage({
           </div>
         )}
 
-        <div className="w-full max-w-4xl">
+        <div
+          className={`w-full ${
+            projectionMode ? 'max-w-[1600px] contrast-[1.18]' : 'max-w-4xl'
+          }`}
+        >
           {renderInstrumentComponent({
             variant,
             state,

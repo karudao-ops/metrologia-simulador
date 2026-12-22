@@ -13,6 +13,7 @@ import {
   LogOut,
   Menu,
   Moon,
+  Presentation,
   SlidersHorizontal,
   Sun,
 } from 'lucide-react';
@@ -32,6 +33,8 @@ interface TopHeaderProps {
   variant: InstrumentVariantSpec;
   theme: ThemeMode;
   onToggleTheme: () => void;
+  projectionMode: boolean;
+  onToggleProjectionMode: () => void;
   totalAttempts: number;
   hasHistoryWarning: boolean;
   onOpenMobileSidebar: () => void;
@@ -62,6 +65,8 @@ export function TopHeader({
   variant,
   theme,
   onToggleTheme,
+  projectionMode,
+  onToggleProjectionMode,
   totalAttempts,
   hasHistoryWarning,
   onOpenMobileSidebar,
@@ -251,6 +256,21 @@ export function TopHeader({
               <span>Entrar</span>
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={onToggleProjectionMode}
+            aria-pressed={projectionMode}
+            title="Modo Projeção para sala de aula (datashow / lousa digital — pressione ESC para sair)"
+            className={`inline-flex h-8 items-center gap-1.5 rounded-sm border px-2.5 text-xs font-semibold transition-colors ${
+              projectionMode
+                ? 'border-[#D4AF37] bg-[#1E2025] text-[#D4AF37]'
+                : 'border-[var(--lab-border)] bg-[var(--lab-surface-alt)] text-[var(--lab-ink)] hover:border-[#D4AF37]'
+            }`}
+          >
+            <Presentation className="h-3.5 w-3.5 text-[#D4AF37]" />
+            <span className="hidden xl:inline">Modo Projeção</span>
+          </button>
 
           <button
             type="button"

@@ -5,8 +5,8 @@ import { ArrowRight, CheckCircle2, ClipboardList, Compass, X } from 'lucide-reac
 import { AuthModal } from '@/components/auth/AuthModal';
 import { CertificatePrintView } from '@/components/certificates/CertificatePrintView';
 import { CertificateVerifyModal } from '@/components/certificates/CertificateVerifyModal';
-import { WelcomePortal } from '@/components/home/WelcomePortal';
 import { InstrumentStage } from '@/components/instruments/InstrumentStage';
+import { MetroLabLanding } from '@/components/landing/MetroLabLanding';
 import { CategorySidebar } from '@/components/layout/CategorySidebar';
 import { TopHeader } from '@/components/layout/TopHeader';
 import { HistoryDashboard } from '@/components/panels/HistoryDashboard';
@@ -26,6 +26,7 @@ export default function HomePage() {
   const session = useMetrologySession();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [projectionMode, setProjectionMode] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalView, setAuthModalView] = useState<'login' | 'register'>('login');
   const [verifyModalOpen, setVerifyModalOpen] = useState(false);
@@ -34,6 +35,35 @@ export default function HomePage() {
   const [issuedCertificates, setIssuedCertificates] = useState<Record<string, MetroLabCertificate>>(
     {}
   );
+
+  // Allow exiting Classroom Projection Mode immediately with ESC
+  useEffect(() => {
+    if (!projectionMode) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setProjectionMode(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [projectionMode]);
+
+  const toggleProjectionMode = () => {
+    setProjectionMode((prev) => {
+      const next = !prev;
+      if (
+        next &&
+        (session.activeTab === 'home' ||
+          session.activeTab === 'tracks' ||
+          session.activeTab === 'history' ||
+          session.activeTab === 'classes' ||
+          session.activeTab === 'teacher')
+      ) {
+        session.setActiveTab('free');
+      }
+      return next;
+    });
+  };
 
   // Public verification deep-link via `?verifyCert=ML-YYYY-XXXXXX` (works even without login)
   useEffect(() => {
@@ -101,29 +131,33 @@ export default function HomePage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-[var(--lab-canvas)] text-[var(--lab-ink)]">
-      <TopHeader
-        activeTab={session.activeTab}
-        onTabChange={session.setActiveTab}
-        catalogEntry={session.catalogEntry}
-        variant={session.variant}
-        theme={session.theme}
-        onToggleTheme={session.toggleTheme}
-        totalAttempts={session.performanceSummary.totalAttempts}
-        hasHistoryWarning={session.historyState.wasRecovered}
-        onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
-        user={auth.user}
-        access={auth.access}
-        onOpenAuth={openAuthModal}
-        onLogout={() => {
-          void auth.logout();
-          if (session.activeTab === 'teacher' || session.activeTab === 'classes') {
-            session.setActiveTab('home');
-          }
-        }}
-      />
+      {!projectionMode && (
+        <TopHeader
+          activeTab={session.activeTab}
+          onTabChange={session.setActiveTab}
+          catalogEntry={session.catalogEntry}
+          variant={session.variant}
+          theme={session.theme}
+          onToggleTheme={session.toggleTheme}
+          projectionMode={projectionMode}
+          onToggleProjectionMode={toggleProjectionMode}
+          totalAttempts={session.performanceSummary.totalAttempts}
+          hasHistoryWarning={session.historyState.wasRecovered}
+          onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
+          user={auth.user}
+          access={auth.access}
+          onOpenAuth={openAuthModal}
+          onLogout={() => {
+            void auth.logout();
+            if (session.activeTab === 'teacher' || session.activeTab === 'classes') {
+              session.setActiveTab('home');
+            }
+          }}
+        />
+      )}
 
       <div className="flex min-h-0 flex-1">
-        {!isFullWidthView && (
+        {!isFullWidthView && !projectionMode && (
           <CategorySidebar
             selectedInstrumentId={session.instrumentId}
             onSelectInstrument={session.selectInstrument}
@@ -135,8 +169,8 @@ export default function HomePage() {
           />
         )}
 
-        <main className="min-w-0 flex-1 p-3 sm:p-4 lg:p-5">
-          <div className="mx-auto max-w-[1440px]">
+        <main className={`min-w-0 flex-1 ${projectionMode ? 'p-2 sm:p-3' : 'p-3 sm:p-4 lg:p-5'}`}>
+          <div className={`mx-auto ${projectionMode ? 'max-w-none' : 'max-w-[1440px]'}`}>
             {session.assignmentNotice && (
               <div className="mb-4 flex items-center justify-between gap-2 rounded-sm border border-[#D4A017]/50 bg-[#D4A017]/10 px-4 py-2.5 text-xs font-medium text-[#92400E] dark:text-[#FDE047]">
                 <span>{session.assignmentNotice}</span>
@@ -164,7 +198,7 @@ export default function HomePage() {
             )}
 
             {session.activeTab === 'home' ? (
-              <WelcomePortal
+              <MetroLabLanding
                 user={auth.user}
                 access={auth.access}
                 onEnterSimulator={(targetId) => {
@@ -172,6 +206,15 @@ export default function HomePage() {
                     session.selectInstrument(targetId);
                   }
                   session.setActiveTab('free');
+                }}
+                onEnterProjectionMode={() => {
+                  session.setActiveTab('free');
+                  setProjectionMode(true);
+                }}
+                onOpenTracks={() => session.setActiveTab('tracks')}
+                onOpenVerifyCertificate={() => {
+                  setVerifyInitialCode(null);
+                  setVerifyModalOpen(true);
                 }}
                 onOpenAuth={openAuthModal}
                 onOpenTeacherDashboard={() => session.setActiveTab('teacher')}
@@ -318,6 +361,8 @@ export default function HomePage() {
                   mode={session.mode}
                   hideAnswerHints={session.mode === 'exercise' && !session.lastEvaluation}
                   loupeLocked={isLoupeLocked}
+                  projectionMode={projectionMode}
+                  onToggleProjectionMode={toggleProjectionMode}
                   activeGuidedStep={activeGuidedStep}
                   onSelectVariant={session.selectVariant}
                   onStateChange={session.updateInstrumentState}
@@ -325,7 +370,8 @@ export default function HomePage() {
                   onUpdateWorkpiece={session.updateWorkpiece}
                 />
 
-                <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+                {!projectionMode && (
+                  <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
                   <div className="xl:col-span-7">
                     <InstructionsPanel
                       mode={session.mode}
@@ -370,6 +416,7 @@ export default function HomePage() {
                     />
                   </div>
                 </div>
+                )}
               </div>
             )}
           </div>
