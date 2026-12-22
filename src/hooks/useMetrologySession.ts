@@ -24,6 +24,16 @@ import {
 } from '@/domain/history';
 import { computeInstrumentReading } from '@/domain/instruments';
 import { getInstrumentLesson } from '@/domain/lessons';
+import {
+  buildTrackStepExercises,
+  evaluateTrackStepAttempt,
+  getLearningTrack,
+  loadLocalTrackSteps,
+  saveLocalTrackStep,
+  TRACK_PASSING_SCORE,
+  type CompletedTrackStep,
+  type TrackId,
+} from '@/domain/tracks';
 import type {
   DifficultyLevel,
   EvaluationResult,
@@ -46,8 +56,18 @@ import {
 } from '@/domain/workpieces';
 import { getCloudAssignmentById, submitCloudAttempt } from '@/lib/firebase';
 
-export type WorkspaceTab = 'home' | SessionMode | 'history' | 'classes' | 'teacher';
+export type WorkspaceTab = 'home' | SessionMode | 'tracks' | 'history' | 'classes' | 'teacher';
 export type ThemeMode = 'light' | 'dark';
+
+export interface ActiveTrackRun {
+  trackId: TrackId;
+  stepIndex: number;
+  userId: string;
+  exercises: ExercisePrompt[];
+  currentIndex: number;
+  correctCount: number;
+  answeredIds: string[];
+}
 
 const THEME_STORAGE_KEY = 'metrolab_theme_v1';
 
@@ -81,6 +101,9 @@ export function useMetrologySession() {
   const [assignmentIndex, setAssignmentIndex] = useState<number>(0);
   const [assignmentNotice, setAssignmentNotice] = useState<string | null>(null);
   const [cloudSubmitStatus, setCloudSubmitStatus] = useState<string | null>(null);
+  const [activeTrackRun, setActiveTrackRun] = useState<ActiveTrackRun | null>(null);
+  const [trackSteps, setTrackSteps] = useState<CompletedTrackStep[]>([]);
+  const [trackNotice, setTrackNotice] = useState<string | null>(null);
   const [lastEvaluation, setLastEvaluation] = useState<EvaluationResult | null>(null);
   const [practiceEvaluation, setPracticeEvaluation] = useState<EvaluationResult | null>(null);
   const [guidedStepIndex, setGuidedStepIndex] = useState<number | null>(null);
@@ -95,6 +118,7 @@ export function useMetrologySession() {
   useEffect(() => {
     const loaded = loadHistory();
     setHistoryState(loaded);
+    setTrackSteps(loadLocalTrackSteps(null));
 
     try {
       const savedTheme = window.localStorage.getItem(THEME_STORAGE_KEY);
@@ -238,6 +262,82 @@ export function useMetrologySession() {
     setCloudSubmitStatus(null);
   }, []);
 
+  const syncTrackProgressForUser = useCallback((userId?: string | null) => {
+    setTrackSteps(loadLocalTrackSteps(userId));
+  }, []);
+
+  const startTrackStep = useCallback(
+    (trackId: TrackId, stepIndex: number, userId?: string | null) => {
+      const effectiveUserId = userId?.trim() || 'guest-local';
+      const list = buildTrackStepExercises(trackId, stepIndex, effectiveUserId);
+      if (list.length === 0) return;
+
+      // Clear any active classroom assignment so track session runs cleanly
+      setActiveAssignment(null);
+      setAssignmentExercises([]);
+      setAssignmentIndex(0);
+      setAssignmentNotice(null);
+      setCloudSubmitStatus(null);
+      setTrackNotice(null);
+
+      const track = getLearningTrack(trackId);
+      const step = track.steps[stepIndex];
+      setActiveTrackRun({
+        trackId,
+        stepIndex,
+        userId: effectiveUserId,
+        exercises: list,
+        currentIndex: 0,
+        correctCount: 0,
+        answeredIds: [],
+      });
+      if (step) {
+        setDifficultyState(step.difficulty);
+      }
+      setMode('exercise');
+      setActiveTabState('exercise');
+      applyExercisePrompt(list[0], true);
+    },
+    [applyExercisePrompt]
+  );
+
+  const exitTrackRun = useCallback(() => {
+    setActiveTrackRun(null);
+    setActiveTabState('tracks');
+  }, []);
+
+  const nextTrackQuestion = useCallback(() => {
+    if (!activeTrackRun) return;
+    const nextIdx = activeTrackRun.currentIndex + 1;
+    if (nextIdx < activeTrackRun.exercises.length) {
+      setActiveTrackRun((prev) => (prev ? { ...prev, currentIndex: nextIdx } : null));
+      applyExercisePrompt(activeTrackRun.exercises[nextIdx], true);
+      return;
+    }
+
+    // Battery completed: evaluate and persist step score
+    const result = evaluateTrackStepAttempt(
+      activeTrackRun.trackId,
+      activeTrackRun.stepIndex,
+      activeTrackRun.correctCount,
+      activeTrackRun.exercises.length
+    );
+    const updated = saveLocalTrackStep(
+      result,
+      activeTrackRun.userId === 'guest-local' ? null : activeTrackRun.userId
+    );
+    setTrackSteps(updated);
+    const track = getLearningTrack(activeTrackRun.trackId);
+    const step = track.steps[activeTrackRun.stepIndex];
+    setTrackNotice(
+      result.passed
+        ? `Etapa "${step?.title ?? ''}" aprovada com ${result.bestScore}% (${result.correctCount}/${result.totalQuestions} acertos)! Próxima etapa liberada.`
+        : `Etapa "${step?.title ?? ''}" concluída com ${result.bestScore}% (${result.correctCount}/${result.totalQuestions}). Atinge ${TRACK_PASSING_SCORE}% para desbloquear a próxima etapa.`
+    );
+    setActiveTrackRun(null);
+    setActiveTabState('tracks');
+  }, [activeTrackRun, applyExercisePrompt]);
+
   // Support direct deep-link from DIMENSIO portal via `?assignmentId=XYZ`
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -358,6 +458,7 @@ export function useMetrologySession() {
       setActiveTabState(nextTab);
       if (
         nextTab === 'history' ||
+        nextTab === 'tracks' ||
         nextTab === 'home' ||
         nextTab === 'classes' ||
         nextTab === 'teacher'
@@ -519,6 +620,34 @@ export function useMetrologySession() {
         const updated = saveHistoryRecord(record);
         setHistoryState(updated);
 
+        // Update active track step progress when running a Learning Track battery
+        if (activeTrackRun && !activeTrackRun.answeredIds.includes(exercise.id)) {
+          const nextCorrect = activeTrackRun.correctCount + (result.isPassed ? 1 : 0);
+          const nextAnswered = [...activeTrackRun.answeredIds, exercise.id];
+          setActiveTrackRun((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  correctCount: nextCorrect,
+                  answeredIds: nextAnswered,
+                }
+              : null
+          );
+          if (nextAnswered.length >= activeTrackRun.exercises.length) {
+            const stepEval = evaluateTrackStepAttempt(
+              activeTrackRun.trackId,
+              activeTrackRun.stepIndex,
+              nextCorrect,
+              activeTrackRun.exercises.length
+            );
+            const savedSteps = saveLocalTrackStep(
+              stepEval,
+              activeTrackRun.userId === 'guest-local' ? null : activeTrackRun.userId
+            );
+            setTrackSteps(savedSteps);
+          }
+        }
+
         // Sync graded assignment attempt to DIMENSIO Cloud Firestore when approved student
         if (activeAssignment && canAccessStudentClasses(authUser) && authUser) {
           const elapsed = Math.max(500, Date.now() - questionStartedAtRef.current);
@@ -557,6 +686,7 @@ export function useMetrologySession() {
     },
     [
       activeAssignment,
+      activeTrackRun,
       effectiveInstrumentState.cosineAngleDeg,
       effectiveInstrumentState.parallaxAngleDeg,
       effectiveInstrumentState.rockAngleDeg,
@@ -729,6 +859,10 @@ export function useMetrologySession() {
     assignmentIndex,
     assignmentNotice,
     cloudSubmitStatus,
+    activeTrackRun,
+    trackSteps,
+    trackNotice,
+    setTrackNotice,
     lastEvaluation,
     practiceEvaluation,
     guidedStepIndex,
@@ -755,6 +889,10 @@ export function useMetrologySession() {
     startAssignment,
     nextAssignmentQuestion,
     exitAssignment,
+    syncTrackProgressForUser,
+    startTrackStep,
+    nextTrackQuestion,
+    exitTrackRun,
     jumpToInstrumentExercise,
     submitExerciseAnswer,
     submitPracticeCheck,

@@ -1,8 +1,10 @@
 'use client';
 
-import { useState } from 'react';
-import { ArrowRight, CheckCircle2, ClipboardList, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArrowRight, CheckCircle2, ClipboardList, Compass, X } from 'lucide-react';
 import { AuthModal } from '@/components/auth/AuthModal';
+import { CertificatePrintView } from '@/components/certificates/CertificatePrintView';
+import { CertificateVerifyModal } from '@/components/certificates/CertificateVerifyModal';
 import { WelcomePortal } from '@/components/home/WelcomePortal';
 import { InstrumentStage } from '@/components/instruments/InstrumentStage';
 import { CategorySidebar } from '@/components/layout/CategorySidebar';
@@ -12,8 +14,12 @@ import { InstructionsPanel } from '@/components/panels/InstructionsPanel';
 import { ResultsPanel } from '@/components/panels/ResultsPanel';
 import { MyClassesPanel } from '@/components/student/MyClassesPanel';
 import { TeacherDashboard } from '@/components/teacher/TeacherDashboard';
+import { LearningTracksPanel } from '@/components/tracks/LearningTracksPanel';
+import type { MetroLabCertificate } from '@/domain/certificates';
+import { getLearningTrack, TRACK_PASSING_SCORE } from '@/domain/tracks';
 import { useDimensioAuth } from '@/hooks/useDimensioAuth';
 import { useMetrologySession } from '@/hooks/useMetrologySession';
+import { listUserCertificates } from '@/lib/firebase';
 
 export default function HomePage() {
   const auth = useDimensioAuth();
@@ -22,6 +28,50 @@ export default function HomePage() {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalView, setAuthModalView] = useState<'login' | 'register'>('login');
+  const [verifyModalOpen, setVerifyModalOpen] = useState(false);
+  const [verifyInitialCode, setVerifyInitialCode] = useState<string | null>(null);
+  const [activeCertificate, setActiveCertificate] = useState<MetroLabCertificate | null>(null);
+  const [issuedCertificates, setIssuedCertificates] = useState<Record<string, MetroLabCertificate>>(
+    {}
+  );
+
+  // Public verification deep-link via `?verifyCert=ML-YYYY-XXXXXX` (works even without login)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const certCode = params.get('verifyCert');
+    if (certCode && certCode.trim()) {
+      setVerifyInitialCode(certCode.trim().toUpperCase());
+      setVerifyModalOpen(true);
+    }
+  }, []);
+
+  const { syncTrackProgressForUser } = session;
+
+  // Sync local track steps & cloud certificates when authenticated user changes
+  useEffect(() => {
+    syncTrackProgressForUser(auth.user?.uid ?? null);
+    if (!auth.user?.uid) {
+      setIssuedCertificates({});
+      return;
+    }
+    let cancelled = false;
+    void listUserCertificates(auth.user.uid)
+      .then((certs) => {
+        if (cancelled) return;
+        const map: Record<string, MetroLabCertificate> = {};
+        for (const c of certs) {
+          map[c.trackId] = c;
+        }
+        setIssuedCertificates(map);
+      })
+      .catch(() => {
+        // Ignore offline/network errors silently
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [auth.user?.uid, syncTrackProgressForUser]);
 
   const openAuthModal = (initialView: 'login' | 'register' = 'login') => {
     setAuthModalView(initialView);
@@ -40,6 +90,7 @@ export default function HomePage() {
 
   const isFullWidthView =
     session.activeTab === 'home' ||
+    session.activeTab === 'tracks' ||
     session.activeTab === 'teacher' ||
     session.activeTab === 'classes';
 
@@ -99,6 +150,19 @@ export default function HomePage() {
               </div>
             )}
 
+            {session.trackNotice && (
+              <div className="mb-4 flex items-center justify-between gap-2 rounded-sm border border-emerald-500/45 bg-emerald-500/10 px-4 py-2.5 text-xs font-medium text-emerald-900 dark:text-emerald-200">
+                <span>{session.trackNotice}</span>
+                <button
+                  type="button"
+                  onClick={() => session.setTrackNotice(null)}
+                  className="text-[var(--lab-ink-muted)] hover:text-[var(--lab-ink)]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+
             {session.activeTab === 'home' ? (
               <WelcomePortal
                 user={auth.user}
@@ -123,6 +187,24 @@ export default function HomePage() {
                 user={auth.user}
                 onStartAssignment={(assignment) => session.startAssignment(assignment)}
               />
+            ) : session.activeTab === 'tracks' ? (
+              <LearningTracksPanel
+                user={auth.user}
+                completedSteps={session.trackSteps}
+                issuedCertificates={issuedCertificates}
+                onStartTrackStep={(trackId, stepIndex) =>
+                  session.startTrackStep(trackId, stepIndex, auth.user?.uid ?? null)
+                }
+                onCertificateIssued={(cert) =>
+                  setIssuedCertificates((prev) => ({ ...prev, [cert.trackId]: cert }))
+                }
+                onOpenCertificate={(cert) => setActiveCertificate(cert)}
+                onOpenVerifyModal={() => {
+                  setVerifyInitialCode(null);
+                  setVerifyModalOpen(true);
+                }}
+                onOpenAuth={openAuthModal}
+              />
             ) : session.activeTab === 'history' ? (
               <HistoryDashboard
                 historyState={session.historyState}
@@ -135,6 +217,53 @@ export default function HomePage() {
               />
             ) : (
               <div className="space-y-4">
+                {/* Active Learning Track Step Banner */}
+                {session.activeTrackRun && session.mode === 'exercise' && (() => {
+                  const track = getLearningTrack(session.activeTrackRun.trackId);
+                  const step = track.steps[session.activeTrackRun.stepIndex];
+                  const isLastQuestion =
+                    session.activeTrackRun.currentIndex >=
+                    session.activeTrackRun.exercises.length - 1;
+                  return (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-[#D4AF37]/60 bg-[#1E2025] px-4 py-2.5 text-xs text-white">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <Compass className="h-4 w-4 text-[#D4AF37]" />
+                        <span className="font-bold text-[#D4AF37]">
+                          {track.code} • {step?.title}
+                        </span>
+                        <span className="rounded-sm bg-slate-800 px-2 py-0.5 font-mono text-[11px] font-bold">
+                          Questão {session.activeTrackRun.currentIndex + 1} de{' '}
+                          {session.activeTrackRun.exercises.length} • Meta: {TRACK_PASSING_SCORE}%
+                        </span>
+                        <span className="font-mono text-[11px] text-emerald-300">
+                          Acertos: {session.activeTrackRun.correctCount}/
+                          {session.activeTrackRun.answeredIds.length}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        {session.lastEvaluation && (
+                          <button
+                            type="button"
+                            onClick={session.nextTrackQuestion}
+                            className="inline-flex items-center gap-1 rounded-sm bg-[#D4AF37] px-3 py-1 font-bold text-[#1E2025] hover:bg-[#E5C158]"
+                          >
+                            {isLastQuestion ? 'Concluir Etapa' : 'Próxima Questão'}
+                            <ArrowRight className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={session.exitTrackRun}
+                          className="rounded-sm border border-slate-600 px-2.5 py-1 text-slate-300 hover:border-slate-400 hover:text-white"
+                        >
+                          Voltar às Trilhas
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 {/* Active DIMENSIO Assignment Banner */}
                 {session.activeAssignment && session.mode === 'exercise' && (
                   <div className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-slate-700 bg-[#181C22] px-4 py-2.5 text-xs text-white">
@@ -232,9 +361,11 @@ export default function HomePage() {
                       onSubmitExercise={(sub) => session.submitExerciseAnswer(sub, auth.user)}
                       onSubmitPractice={session.submitPracticeCheck}
                       onNextExercise={() =>
-                        session.activeAssignment
-                          ? session.nextAssignmentQuestion()
-                          : session.startNewExercise()
+                        session.activeTrackRun
+                          ? session.nextTrackQuestion()
+                          : session.activeAssignment
+                            ? session.nextAssignmentQuestion()
+                            : session.startNewExercise()
                       }
                     />
                   </div>
@@ -251,6 +382,23 @@ export default function HomePage() {
         auth={auth}
         onClose={() => setAuthModalOpen(false)}
       />
+
+      <CertificateVerifyModal
+        isOpen={verifyModalOpen}
+        initialCode={verifyInitialCode}
+        onClose={() => setVerifyModalOpen(false)}
+        onOpenPrintView={(cert) => {
+          setVerifyModalOpen(false);
+          setActiveCertificate(cert);
+        }}
+      />
+
+      {activeCertificate && (
+        <CertificatePrintView
+          certificate={activeCertificate}
+          onClose={() => setActiveCertificate(null)}
+        />
+      )}
     </div>
   );
 }

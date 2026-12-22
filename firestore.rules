@@ -147,6 +147,21 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
+    // ==================== VERIFIABLE CERTIFICATES ====================
+    match /certificates/{certCode} {
+      // Public QR Code verification without requiring login
+      allow read: if true;
+
+      // Approved users may issue immutable certificates only for themselves when averageScore >= 70
+      allow create: if isApproved()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.averageScore is number
+        && request.resource.data.averageScore >= 70;
+
+      // Issued certificates are permanently immutable
+      allow update, delete: if false;
+    }
+
     // Default deny for everything else
     match /{document=**} {
       allow read, write: if false;

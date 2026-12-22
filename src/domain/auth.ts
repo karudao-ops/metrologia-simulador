@@ -7,12 +7,16 @@ export type DimensioUserRole = 'student' | 'teacher' | 'admin';
 
 export type DimensioAccountStatus = 'pending' | 'approved' | 'suspended';
 
+export type SubscriptionPlan = 'free' | 'student_plus' | 'institution';
+
 export interface DimensioUserProfile {
   uid: string;
   name: string;
   email: string;
   role: DimensioUserRole;
   status: DimensioAccountStatus;
+  plan?: SubscriptionPlan;
+  unlockedTrackIds?: string[];
   registrationId: string;
   createdAt: string;
   updatedAt?: string;
@@ -426,12 +430,20 @@ export function coerceDimensioUserProfile(raw: unknown): DimensioUserProfile | n
         ? obj.statusUpdatedAt
         : undefined;
 
+  const plan: SubscriptionPlan =
+    obj.plan === 'student_plus' || obj.plan === 'institution' ? obj.plan : 'free';
+  const unlockedTrackIds = Array.isArray(obj.unlockedTrackIds)
+    ? obj.unlockedTrackIds.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+    : undefined;
+
   return {
     uid: obj.uid.trim(),
     name: rawName,
     email,
     role,
     status,
+    plan,
+    ...(unlockedTrackIds && unlockedTrackIds.length > 0 ? { unlockedTrackIds } : {}),
     registrationId:
       typeof obj.registrationId === 'string' ? obj.registrationId.trim() : '',
     createdAt,

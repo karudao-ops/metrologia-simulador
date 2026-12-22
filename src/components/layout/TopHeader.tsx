@@ -6,6 +6,7 @@ import {
   BarChart3,
   BookOpen,
   ClipboardCheck,
+  Compass,
   GraduationCap,
   Home,
   LogIn,
@@ -50,6 +51,7 @@ const BASE_TABS: Array<{
   { id: 'free', label: 'Prática Livre', shortLabel: 'Livre', icon: SlidersHorizontal },
   { id: 'exercise', label: 'Exercícios', shortLabel: 'Exercícios', icon: ClipboardCheck },
   { id: 'learn', label: 'Autoaprendizagem', shortLabel: 'Aprender', icon: BookOpen },
+  { id: 'tracks', label: 'Trilhas', shortLabel: 'Trilhas', icon: Compass },
   { id: 'history', label: 'Histórico', shortLabel: 'Histórico', icon: BarChart3 },
 ];
 
@@ -97,7 +99,10 @@ export function TopHeader({
       <div className="flex min-h-14 flex-wrap items-center justify-between gap-2 px-3 py-1.5 lg:flex-nowrap lg:px-5">
         {/* Left: Mobile drawer trigger + Brand */}
         <div className="flex items-center gap-2.5">
-          {activeTab !== 'home' && activeTab !== 'teacher' && activeTab !== 'classes' && (
+          {activeTab !== 'home' &&
+            activeTab !== 'tracks' &&
+            activeTab !== 'teacher' &&
+            activeTab !== 'classes' && (
             <button
               type="button"
               onClick={onOpenMobileSidebar}
@@ -197,7 +202,10 @@ export function TopHeader({
 
         {/* Right: Active instrument badge + Auth + Theme toggle */}
         <div className="order-2 flex items-center gap-2 lg:order-3">
-          {activeTab !== 'home' && activeTab !== 'teacher' && activeTab !== 'classes' && (
+          {activeTab !== 'home' &&
+            activeTab !== 'tracks' &&
+            activeTab !== 'teacher' &&
+            activeTab !== 'classes' && (
             <div
               className="hidden items-center gap-1.5 rounded-sm border border-[var(--lab-border)] bg-[var(--lab-surface-alt)] px-2.5 py-1 2xl:flex"
               title={`${catalogEntry.name} — ${variant.label}`}

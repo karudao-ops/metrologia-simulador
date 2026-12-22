@@ -39,6 +39,11 @@ import {
   type DimensioUserRole,
 } from '@/domain/auth';
 import {
+  coerceCertificateRecord,
+  normalizeCertificateCode,
+  type MetroLabCertificate,
+} from '@/domain/certificates';
+import {
   createDimensioClassDraft,
   normalizeInviteCode,
   type DimensioClass,
@@ -446,6 +451,55 @@ export async function listClassAttempts(classId: string): Promise<MetrologyAttem
   );
   const snap = await getDocs(q);
   return snap.docs.map((d) => ({ ...(d.data() as MetrologyAttempt), id: d.id }));
+}
+
+// ==================== VERIFIABLE CERTIFICATES ====================
+
+export async function issueCloudCertificate(
+  certificate: MetroLabCertificate
+): Promise<MetroLabCertificate> {
+  const services = getFirebaseServices();
+  if (!services) {
+    throw new Error('Firebase não configurado.');
+  }
+  const code = normalizeCertificateCode(certificate.certCode);
+  const ref = doc(services.db, 'certificates', code);
+  const existing = await getDoc(ref);
+  if (existing.exists()) {
+    const coerced = coerceCertificateRecord({ certCode: existing.id, ...existing.data() });
+    if (coerced) return coerced;
+  }
+
+  const payload: MetroLabCertificate = {
+    ...certificate,
+    certCode: code,
+  };
+  await setDoc(ref, payload);
+  return payload;
+}
+
+export async function getCloudCertificateByCode(
+  certCode: string
+): Promise<MetroLabCertificate | null> {
+  const services = getFirebaseServices();
+  const clean = normalizeCertificateCode(certCode);
+  if (!services || !clean) return null;
+  const snap = await getDoc(doc(services.db, 'certificates', clean));
+  if (!snap.exists()) return null;
+  return coerceCertificateRecord({ certCode: snap.id, ...snap.data() });
+}
+
+export async function listUserCertificates(uid: string): Promise<MetroLabCertificate[]> {
+  const services = getFirebaseServices();
+  if (!services || !uid.trim()) return [];
+  const q = query(collection(services.db, 'certificates'), where('uid', '==', uid.trim()));
+  const snap = await getDocs(q);
+  const out: MetroLabCertificate[] = [];
+  snap.forEach((d) => {
+    const coerced = coerceCertificateRecord({ certCode: d.id, ...d.data() });
+    if (coerced) out.push(coerced);
+  });
+  return out;
 }
 
 export async function listStudentAttempts(studentId: string): Promise<MetrologyAttempt[]> {
