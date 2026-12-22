@@ -50,6 +50,7 @@ export function MicrometerExternalCadView({
   const [xrayMode, setXrayMode] = useState(true);
   const [hideReadout, setHideReadout] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
+  const [loupeZoom, setLoupeZoom] = useState<3 | 5 | 7>(5);
 
   const hasVernier = (variant.vernierDivisions ?? 0) === 10;
   const stepMm = hasVernier ? 0.001 : 0.01;
@@ -237,9 +238,9 @@ export function MicrometerExternalCadView({
     ? `Bainha: ${sleeveIntMm} mm${halfVisible ? ' + 0,50 mm' : ''} + Tambor: ${formatBrazilianNumber(thimbleDivExact * 0.01, 2)} mm + Nônio: ${formatBrazilianNumber(vernierDigitExact * 0.001, 3)} mm`
     : `Bainha: ${sleeveIntMm} mm + Meio-mm: ${halfVisible ? '0,50 mm' : '0,00 mm'} + Tambor: ${formatBrazilianNumber(thimbleDivExact * 0.01, 2)} mm`;
 
-  // Optical Loupe geometry (4,0x view centered on sleeve-thimble junction)
-  const loupePxPerMm = 34;
-  const loupeEdgeX = 430;
+  // Optical Loupe geometry (3x / 5x / 7x view centered on sleeve-thimble junction)
+  const loupePxPerMm = loupeZoom === 3 ? 26 : loupeZoom === 7 ? 48 : 36;
+  const loupeEdgeX = 438;
 
   return (
     <div className="w-full space-y-3">
@@ -274,6 +275,19 @@ export function MicrometerExternalCadView({
               {btn.label}
             </button>
           ))}
+
+          <button
+            type="button"
+            onClick={() => onStateChange({ magnifierOpen: !state.magnifierOpen })}
+            aria-pressed={state.magnifierOpen}
+            className={`rounded-sm border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+              state.magnifierOpen
+                ? 'border-[#D95D00] bg-[#D95D00] text-white'
+                : 'border-slate-700 bg-[#232832] text-slate-200 hover:border-[#D95D00]'
+            }`}
+          >
+            {state.magnifierOpen ? '🔍 Lupa Óptica: ON' : '🔍 Lupa Óptica'}
+          </button>
 
           {!hideAnswerHints && (
             <>
@@ -836,16 +850,68 @@ export function MicrometerExternalCadView({
               pointerEvents="none"
             />
           </g>
+          {/* Optical Target Reticle over the Sleeve-Thimble reading junction when Loupe is active */}
+          {state.magnifierOpen && (
+            <g pointerEvents="none" aria-hidden="true">
+              <circle
+                cx={thimbleEdgeX}
+                cy={CONFIG.AXIS_Y}
+                r={52}
+                fill="#D95D00"
+                fillOpacity={0.07}
+                stroke="#D95D00"
+                strokeWidth={2.4}
+              />
+              <circle
+                cx={thimbleEdgeX}
+                cy={CONFIG.AXIS_Y}
+                r={59}
+                fill="none"
+                stroke="#D95D00"
+                strokeWidth={1.3}
+                strokeDasharray="5 4"
+                opacity={0.75}
+              />
+              <line
+                x1={thimbleEdgeX}
+                y1={CONFIG.AXIS_Y + 59}
+                x2={thimbleEdgeX}
+                y2={CONFIG.VIEW_H - 8}
+                stroke="#D95D00"
+                strokeWidth={1.6}
+                strokeDasharray="4 4"
+                opacity={0.7}
+              />
+            </g>
+          )}
         </svg>
+      </div>
 
-        {/* Optical Loupe Panel (4,0x magnified sleeve + beveled thimble seam) */}
-        {state.magnifierOpen && (
-          <div className="mx-auto mt-4 max-w-[780px] px-3">
-            <div className="overflow-hidden rounded-sm border-2 border-[#D95D00] bg-[#0B0F14] shadow-xl">
-              <div className="flex items-center justify-between border-b border-slate-800 px-3 py-1.5 font-mono text-[11px] font-bold uppercase tracking-wider">
-                <span className="text-slate-200">
-                  Lupa Óptica • Ampliação 4,0× (Bainha + Tambor {hasVernier ? '+ Nônio 0,001 mm' : '0,01 mm'})
-                </span>
+      {/* Dedicated Full-Width Optical Loupe Panel (always visible outside horizontal scroll) */}
+      {state.magnifierOpen && (
+        <div className="mx-auto w-full max-w-[880px]">
+          <div className="overflow-hidden rounded-sm border-2 border-[#D95D00] bg-[#0B0F14] shadow-xl">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-3 py-1.5 font-mono text-[11px] font-bold uppercase tracking-wider">
+              <span className="text-slate-100">
+                🔍 Lupa Óptica • Ampliação {loupeZoom},0× (Bainha + Tambor {hasVernier ? '+ Nônio 0,001 mm' : '0,01 mm'})
+              </span>
+              <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1 rounded-sm border border-slate-700 bg-slate-900 p-0.5">
+                  {([3, 5, 7] as const).map((z) => (
+                    <button
+                      key={z}
+                      type="button"
+                      onClick={() => setLoupeZoom(z)}
+                      className={`rounded-sm px-1.5 py-0.5 text-[10px] font-bold transition-colors ${
+                        loupeZoom === z
+                          ? 'bg-[#D95D00] text-white'
+                          : 'text-slate-400 hover:text-slate-100'
+                      }`}
+                    >
+                      {z}×
+                    </button>
+                  ))}
+                </div>
                 <span className="text-[#10B981]">
                   {hideAnswerHints
                     ? Math.abs(state.parallaxAngleDeg) > 0
@@ -856,161 +922,161 @@ export function MicrometerExternalCadView({
                       : `Bainha: ${sleeveIntMm}${halfVisible ? ',5' : ',0'} • Tambor: ${thimbleDivExact}`}
                 </span>
               </div>
+            </div>
 
-              <svg
-                viewBox="0 0 700 176"
-                className="block h-auto w-full bg-[#F8FAFC]"
-                role="img"
-                aria-label="Lupa óptica ampliada da bainha e do tambor do micrômetro"
-              >
-                <defs>
-                  <linearGradient id={`loupe-mic-chrome-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
-                    <stop offset="0%" stopColor="#cfd6df" />
-                    <stop offset="20%" stopColor="#f3f6f9" />
-                    <stop offset="55%" stopColor="#e5e9ef" />
-                    <stop offset="100%" stopColor="#b0b8c3" />
-                  </linearGradient>
-                  <linearGradient id={`loupe-mic-bevel-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
-                    <stop offset="0%" stopColor="#b9c1cb" />
-                    <stop offset="25%" stopColor="#eef2f6" />
-                    <stop offset="70%" stopColor="#d4dbe3" />
-                    <stop offset="100%" stopColor="#9aa3ae" />
-                  </linearGradient>
-                </defs>
+            <svg
+              viewBox="0 0 740 184"
+              className="block h-auto w-full bg-[#F8FAFC]"
+              role="img"
+              aria-label="Lupa óptica ampliada da bainha e do tambor do micrômetro"
+            >
+              <defs>
+                <linearGradient id={`loupe-mic-chrome-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stopColor="#cfd6df" />
+                  <stop offset="20%" stopColor="#f3f6f9" />
+                  <stop offset="55%" stopColor="#e5e9ef" />
+                  <stop offset="100%" stopColor="#b0b8c3" />
+                </linearGradient>
+                <linearGradient id={`loupe-mic-bevel-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stopColor="#b9c1cb" />
+                  <stop offset="25%" stopColor="#eef2f6" />
+                  <stop offset="70%" stopColor="#d4dbe3" />
+                  <stop offset="100%" stopColor="#9aa3ae" />
+                </linearGradient>
+              </defs>
 
-                {/* Bainha ampliada (x = 0..loupeEdgeX) */}
-                <rect x={0} y={0} width={loupeEdgeX} height={176} fill={`url(#loupe-mic-chrome-${uid})`} />
-                {/* Tambor ampliado (x = loupeEdgeX..700) */}
-                <rect x={loupeEdgeX} y={0} width={700 - loupeEdgeX} height={176} fill={`url(#loupe-mic-bevel-${uid})`} />
-                <line x1={loupeEdgeX} y1={0} x2={loupeEdgeX} y2={176} stroke="#334155" strokeWidth={2} />
+              {/* Bainha ampliada (x = 0..loupeEdgeX) */}
+              <rect x={0} y={0} width={loupeEdgeX} height={184} fill={`url(#loupe-mic-chrome-${uid})`} />
+              {/* Tambor ampliado (x = loupeEdgeX..740) */}
+              <rect x={loupeEdgeX} y={0} width={740 - loupeEdgeX} height={184} fill={`url(#loupe-mic-bevel-${uid})`} />
+              <line x1={loupeEdgeX} y1={0} x2={loupeEdgeX} y2={184} stroke="#334155" strokeWidth={2.2} />
 
-                {/* Linha de referência central (y = 92) */}
-                <line x1={0} y1={92} x2={loupeEdgeX} y2={92} stroke="#0f172a" strokeWidth={2.2} />
+              {/* Linha de referência central (y = 96) */}
+              <line x1={0} y1={96} x2={loupeEdgeX} y2={96} stroke="#0f172a" strokeWidth={2.4} />
 
-                {/* Linhas horizontais do nônio 0,001 mm na lupa */}
-                {hasVernier &&
-                  Array.from({ length: 10 }, (_, idx) => {
-                    const vy = 82 - idx * 7.6;
-                    const isMatch = showGuideHighlight && idx === vernierDigitExact;
-                    return (
-                      <g key={`lv-line-${idx}`}>
-                        <line
-                          x1={32}
-                          y1={vy}
-                          x2={loupeEdgeX}
-                          y2={vy}
-                          stroke={isMatch ? '#059669' : '#475569'}
-                          strokeWidth={isMatch ? 2.2 : 0.9}
-                        />
-                        <text
-                          x={24}
-                          y={vy + 3}
-                          textAnchor="end"
-                          fontSize="9"
-                          fontFamily="Consolas, monospace"
-                          fontWeight="700"
-                          fill={isMatch ? '#059669' : '#334155'}
-                        >
-                          {idx}
-                        </text>
-                      </g>
-                    );
-                  })}
-
-                {/* Traços da bainha ampliados */}
-                {sleeveTicks.map((t) => {
-                  const lx = loupeEdgeX - (apparentTravelMm - t.mm) * loupePxPerMm;
-                  if (lx < 40 || lx > loupeEdgeX - 1) return null;
-                  const isIntH = showGuideHighlight && !t.isHalf && t.mm === sleeveIntMm;
-                  const isHalfH =
-                    showGuideHighlight && halfVisible && t.isHalf && Math.abs(t.mm - (sleeveIntMm + 0.5)) < 1e-6;
-                  const stroke = isIntH ? '#ea580c' : isHalfH ? '#d97706' : '#0f172a';
-                  const sw = isIntH || isHalfH ? 3.2 : t.isMajor ? 2.2 : 1.5;
-
-                  if (!t.isHalf) {
-                    return (
-                      <g key={`lm-i-${t.mm}`}>
-                        <line
-                          x1={lx}
-                          y1={92}
-                          x2={lx}
-                          y2={t.isMajor ? 52 : 64}
-                          stroke={stroke}
-                          strokeWidth={sw}
-                        />
-                        {t.isMajor && (
-                          <text
-                            x={lx}
-                            y={42}
-                            textAnchor="middle"
-                            fontSize="14"
-                            fontFamily="'Arial Narrow', 'Segoe UI', sans-serif"
-                            fontWeight="700"
-                            fill={isIntH ? '#ea580c' : '#0f172a'}
-                          >
-                            {t.mm}
-                          </text>
-                        )}
-                      </g>
-                    );
-                  }
-
+              {/* Linhas horizontais do nônio 0,001 mm na lupa */}
+              {hasVernier &&
+                Array.from({ length: 10 }, (_, idx) => {
+                  const vy = 84 - idx * 8;
+                  const isMatch = showGuideHighlight && idx === vernierDigitExact;
                   return (
-                    <line
-                      key={`lm-h-${t.mm}`}
-                      x1={lx}
-                      y1={92}
-                      x2={lx}
-                      y2={122}
-                      stroke={stroke}
-                      strokeWidth={sw}
-                    />
+                    <g key={`lv-line-${idx}`}>
+                      <line
+                        x1={34}
+                        y1={vy}
+                        x2={loupeEdgeX}
+                        y2={vy}
+                        stroke={isMatch ? '#059669' : '#475569'}
+                        strokeWidth={isMatch ? 2.4 : 0.95}
+                      />
+                      <text
+                        x={26}
+                        y={vy + 3}
+                        textAnchor="end"
+                        fontSize="9.5"
+                        fontFamily="Consolas, monospace"
+                        fontWeight="700"
+                        fill={isMatch ? '#059669' : '#334155'}
+                      >
+                        {idx}
+                      </text>
+                    </g>
                   );
                 })}
 
-                {/* Traços do tambor ampliados à direita de loupeEdgeX */}
-                {(() => {
-                  const base = Math.round(thimblePhase);
-                  const pxPerDiv = 14.5;
-                  return Array.from({ length: 15 }, (_, k) => {
-                    const divFloat = base + (k - 7);
-                    const diff = divFloat - thimblePhase;
-                    const ly = 92 - diff * pxPerDiv;
-                    if (ly < 8 || ly > 168) return null;
-                    const div = ((divFloat % 50) + 50) % 50;
-                    const isMajor = div % 5 === 0;
-                    const isMatch = showGuideHighlight && div === thimbleDivExact;
-                    return (
-                      <g key={`lt-${divFloat}`}>
-                        <line
-                          x1={loupeEdgeX}
-                          y1={ly}
-                          x2={loupeEdgeX + (isMajor ? 58 : 36)}
-                          y2={ly}
-                          stroke={isMatch ? '#059669' : '#0f172a'}
-                          strokeWidth={isMatch ? 3.2 : isMajor ? 2 : 1.3}
-                        />
-                        {isMajor && (
-                          <text
-                            x={loupeEdgeX + 74}
-                            y={ly + 5}
-                            fontSize="15"
-                            fontFamily="'Arial Narrow', 'Segoe UI', sans-serif"
-                            fontWeight="700"
-                            fill={isMatch ? '#059669' : '#0f172a'}
-                          >
-                            {div}
-                          </text>
-                        )}
-                      </g>
-                    );
-                  });
-                })()}
-              </svg>
-            </div>
+              {/* Traços da bainha ampliados */}
+              {sleeveTicks.map((t) => {
+                const lx = loupeEdgeX - (apparentTravelMm - t.mm) * loupePxPerMm;
+                if (lx < 40 || lx > loupeEdgeX - 1) return null;
+                const isIntH = showGuideHighlight && !t.isHalf && t.mm === sleeveIntMm;
+                const isHalfH =
+                  showGuideHighlight && halfVisible && t.isHalf && Math.abs(t.mm - (sleeveIntMm + 0.5)) < 1e-6;
+                const stroke = isIntH ? '#ea580c' : isHalfH ? '#d97706' : '#0f172a';
+                const sw = isIntH || isHalfH ? 3.4 : t.isMajor ? 2.3 : 1.5;
+
+                if (!t.isHalf) {
+                  return (
+                    <g key={`lm-i-${t.mm}`}>
+                      <line
+                        x1={lx}
+                        y1={96}
+                        x2={lx}
+                        y2={t.isMajor ? 54 : 67}
+                        stroke={stroke}
+                        strokeWidth={sw}
+                      />
+                      {t.isMajor && (
+                        <text
+                          x={lx}
+                          y={44}
+                          textAnchor="middle"
+                          fontSize="14.5"
+                          fontFamily="'Arial Narrow', 'Segoe UI', sans-serif"
+                          fontWeight="700"
+                          fill={isIntH ? '#ea580c' : '#0f172a'}
+                        >
+                          {t.mm}
+                        </text>
+                      )}
+                    </g>
+                  );
+                }
+
+                return (
+                  <line
+                    key={`lm-h-${t.mm}`}
+                    x1={lx}
+                    y1={96}
+                    x2={lx}
+                    y2={128}
+                    stroke={stroke}
+                    strokeWidth={sw}
+                  />
+                );
+              })}
+
+              {/* Traços do tambor ampliados à direita de loupeEdgeX */}
+              {(() => {
+                const base = Math.round(thimblePhase);
+                const pxPerDiv = loupeZoom === 3 ? 11.5 : loupeZoom === 7 ? 19.5 : 15;
+                return Array.from({ length: 17 }, (_, k) => {
+                  const divFloat = base + (k - 8);
+                  const diff = divFloat - thimblePhase;
+                  const ly = 96 - diff * pxPerDiv;
+                  if (ly < 8 || ly > 176) return null;
+                  const div = ((divFloat % 50) + 50) % 50;
+                  const isMajor = div % 5 === 0;
+                  const isMatch = showGuideHighlight && div === thimbleDivExact;
+                  return (
+                    <g key={`lt-${divFloat}`}>
+                      <line
+                        x1={loupeEdgeX}
+                        y1={ly}
+                        x2={loupeEdgeX + (isMajor ? 62 : 38)}
+                        y2={ly}
+                        stroke={isMatch ? '#059669' : '#0f172a'}
+                        strokeWidth={isMatch ? 3.4 : isMajor ? 2.2 : 1.35}
+                      />
+                      {isMajor && (
+                        <text
+                          x={loupeEdgeX + 80}
+                          y={ly + 5}
+                          fontSize="15.5"
+                          fontFamily="'Arial Narrow', 'Segoe UI', sans-serif"
+                          fontWeight="700"
+                          fill={isMatch ? '#059669' : '#0f172a'}
+                        >
+                          {div}
+                        </text>
+                      )}
+                    </g>
+                  );
+                });
+              })()}
+            </svg>
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Subtle Interaction Hint */}
       <p className="text-center text-[11px] text-[var(--lab-ink-subtle)]">

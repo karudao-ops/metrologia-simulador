@@ -147,6 +147,8 @@ export function CaliperCadAnalogView({
   const [xrayMode, setXrayMode] = useState(true);
   const [hideReadout, setHideReadout] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
+  const [loupeZoom, setLoupeZoom] = useState<3 | 5 | 7>(5);
+  const [loupePanOffsetMm, setLoupePanOffsetMm] = useState(0);
 
   const spec = useMemo(() => getVariantSpec(variant.id, variant.max), [variant.id, variant.max]);
 
@@ -476,13 +478,22 @@ export function CaliperCadAnalogView({
   const depthRodLengthPx = Math.min(118, 22 + translateX * 0.09);
   const depthRodTipX = CONFIG.BEAM_RIGHT_X + depthRodLengthPx;
 
-  // Optical Loupe window (in mm from SCALE_ZERO_X)
-  const loupeCenterMm = hideAnswerHints
+  // Optical Loupe window (in mm from SCALE_ZERO_X), scaled by interactive zoom (3x / 5x / 7x) + pan
+  const baseLoupeCenterMm = hideAnswerHints
     ? apparentMM + spec.vernierSpanMm * 0.45
     : decomp.coincidenceMmFromZero;
-  const loupeStartMm = Math.max(-2, loupeCenterMm - spec.loupeHalfMm);
-  const loupeEndMm = loupeStartMm + spec.loupeHalfMm * 2;
-  const loupePxPerMm = 680 / (loupeEndMm - loupeStartMm);
+  const loupeCenterMm = clamp(
+    baseLoupeCenterMm + loupePanOffsetMm,
+    apparentMM - 2,
+    apparentMM + spec.vernierSpanMm + 2
+  );
+  const zoomFactor = loupeZoom === 3 ? 1.35 : loupeZoom === 7 ? 0.62 : 0.92;
+  const loupeHalfMm = spec.loupeHalfMm * zoomFactor;
+  const loupeStartMm = Math.max(-2, loupeCenterMm - loupeHalfMm);
+  const loupeEndMm = loupeStartMm + loupeHalfMm * 2;
+  const loupePxPerMm = 720 / (loupeEndMm - loupeStartMm);
+  const loupeReticleX = CONFIG.SCALE_ZERO_X + loupeCenterMm * CONFIG.PX_PER_MM;
+  const loupeReticleY = spec.isInchPrimary ? CONFIG.BEAM_TOP_Y : CONFIG.BEAM_BOTTOM_Y;
 
   const sliderLeftX = CONFIG.JAW_ZERO_X;
   const sliderRightX = spec.sliderRightX;
@@ -521,6 +532,19 @@ export function CaliperCadAnalogView({
               {btn.label}
             </button>
           ))}
+
+          <button
+            type="button"
+            onClick={() => onStateChange({ magnifierOpen: !state.magnifierOpen })}
+            aria-pressed={state.magnifierOpen}
+            className={`rounded-sm border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+              state.magnifierOpen
+                ? 'border-[#D95D00] bg-[#D95D00] text-white'
+                : 'border-slate-700 bg-[#232832] text-slate-200 hover:border-[#D95D00]'
+            }`}
+          >
+            {state.magnifierOpen ? '🔍 Lupa Óptica: ON' : '🔍 Lupa Óptica'}
+          </button>
 
           {!hideAnswerHints && (
             <>
@@ -1232,14 +1256,68 @@ export function CaliperCadAnalogView({
               })}
             </g>
           </g>
+          {/* Optical Target Reticle over the magnified vernier region when Loupe is active */}
+          {state.magnifierOpen && (
+            <g pointerEvents="none" aria-hidden="true">
+              <circle
+                cx={loupeReticleX}
+                cy={loupeReticleY}
+                r={34}
+                fill="#D95D00"
+                fillOpacity={0.08}
+                stroke="#D95D00"
+                strokeWidth={2.5}
+              />
+              <circle
+                cx={loupeReticleX}
+                cy={loupeReticleY}
+                r={40}
+                fill="none"
+                stroke="#D95D00"
+                strokeWidth={1.3}
+                strokeDasharray="5 4"
+                opacity={0.75}
+              />
+              <line
+                x1={loupeReticleX}
+                y1={loupeReticleY + (spec.isInchPrimary ? -40 : 40)}
+                x2={loupeReticleX}
+                y2={spec.isInchPrimary ? 10 : CONFIG.VIEW_H - 8}
+                stroke="#D95D00"
+                strokeWidth={1.6}
+                strokeDasharray="4 4"
+                opacity={0.7}
+              />
+            </g>
+          )}
         </svg>
+      </div>
 
-        {/* Optical Loupe Panel — dynamically adapts to LOWER (mm) or UPPER (inch) active seam */}
-        {state.magnifierOpen && (
-          <div className="mx-auto mt-4 max-w-[780px] px-3">
-            <div className="overflow-hidden rounded-sm border-2 border-[#D95D00] bg-[#0B0F14] shadow-xl">
-              <div className="flex items-center justify-between border-b border-slate-800 px-3 py-1.5 font-mono text-[11px] font-bold uppercase tracking-wider">
-                <span className="text-slate-200">{spec.loupeTitle}</span>
+      {/* Dedicated Full-Width Optical Loupe Panel (always visible outside horizontal scroll) */}
+      {state.magnifierOpen && (
+        <div className="mx-auto w-full max-w-[880px]">
+          <div className="overflow-hidden rounded-sm border-2 border-[#D95D00] bg-[#0B0F14] shadow-xl">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-3 py-1.5 font-mono text-[11px] font-bold uppercase tracking-wider">
+              <span className="text-slate-100">
+                🔍 {spec.loupeTitle.replace(/Ampliação [\d,]+×/, `Ampliação ${loupeZoom},0×`)}
+              </span>
+              <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1 rounded-sm border border-slate-700 bg-slate-900 p-0.5">
+                  {([3, 5, 7] as const).map((z) => (
+                    <button
+                      key={z}
+                      type="button"
+                      onClick={() => setLoupeZoom(z)}
+                      className={`rounded-sm px-1.5 py-0.5 text-[10px] font-bold transition-colors ${
+                        loupeZoom === z
+                          ? 'bg-[#D95D00] text-white'
+                          : 'text-slate-400 hover:text-slate-100'
+                      }`}
+                    >
+                      {z}×
+                    </button>
+                  ))}
+                </div>
                 <span className="text-[#10B981]">
                   {hideAnswerHints
                     ? Math.abs(state.parallaxAngleDeg) > 0
@@ -1248,211 +1326,237 @@ export function CaliperCadAnalogView({
                     : decomp.loupeCoincidenceLabel}
                 </span>
               </div>
+            </div>
 
-              <svg
-                viewBox="0 0 700 116"
-                className="block h-auto w-full bg-[#F8FAFC]"
-                role="img"
-                aria-label={`Lupa óptica ampliada ${variant.label}`}
+            <svg
+              viewBox="0 0 740 132"
+              className="block h-auto w-full bg-[#F8FAFC]"
+              role="img"
+              aria-label={`Lupa óptica ampliada ${variant.label}`}
+            >
+              <defs>
+                <linearGradient id={`loupe-beam-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stopColor="#e7ebef" />
+                  <stop offset="100%" stopColor="#cfd5dc" />
+                </linearGradient>
+                <linearGradient id={`loupe-bevel-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stopColor="#c6ccd4" />
+                  <stop offset="100%" stopColor="#aeb5be" />
+                </linearGradient>
+              </defs>
+
+              {!spec.isInchPrimary ? (
+                <>
+                  {/* LOWER SEAM LOUPE (mm): Beam on top (0..66), Vernier on bottom (66..132) */}
+                  <rect x={0} y={0} width={740} height={66} fill={`url(#loupe-beam-${uid})`} />
+                  <rect x={0} y={66} width={740} height={66} fill={`url(#loupe-bevel-${uid})`} />
+                  <line x1={0} y1={66} x2={740} y2={66} stroke="#475569" strokeWidth={1.4} />
+                  <line x1={370} y1={0} x2={370} y2={132} stroke="#D95D00" strokeWidth={1} strokeDasharray="3 3" opacity={0.4} />
+
+                  {metricMainTicks
+                    .filter((t) => t.mm >= Math.floor(loupeStartMm) && t.mm <= Math.ceil(loupeEndMm))
+                    .map((t) => {
+                      const lx = 10 + (t.mm - loupeStartMm) * loupePxPerMm;
+                      const isIntH = showGuideHighlight && t.mm === decomp.baseMainIndex;
+                      const isMatchH = showGuideHighlight && t.mm === decomp.coincidentMainIndex;
+                      return (
+                        <g key={`l-m-${t.mm}`}>
+                          <line
+                            x1={lx}
+                            y1={t.isMajor ? 24 : t.isMedium ? 36 : 45}
+                            x2={lx}
+                            y2={66}
+                            stroke={isMatchH ? '#059669' : isIntH ? '#ea580c' : '#1e293b'}
+                            strokeWidth={isMatchH || isIntH ? 3.2 : t.isMajor ? 2 : 1.2}
+                          />
+                          {t.isMajor && (
+                            <text
+                              x={lx}
+                              y={17}
+                              textAnchor="middle"
+                              fontSize="13.5"
+                              fontFamily="'Arial Narrow', 'Segoe UI', sans-serif"
+                              fontWeight="700"
+                              fill={isIntH ? '#ea580c' : '#1e293b'}
+                            >
+                              {t.mm}
+                            </text>
+                          )}
+                        </g>
+                      );
+                    })}
+
+                  {lowerVernierTicks.map((vt) => {
+                    const posMm = apparentMM + vt.mmOffset;
+                    if (posMm < loupeStartMm - 1 || posMm > loupeEndMm + 1) return null;
+                    const lx = 10 + (posMm - loupeStartMm) * loupePxPerMm;
+                    const isMatchH = showGuideHighlight && vt.i === decomp.vernierIndex;
+                    const isZeroH = showGuideHighlight && vt.i === 0;
+                    return (
+                      <g key={`l-v-${vt.i}`}>
+                        <line
+                          x1={lx}
+                          y1={66}
+                          x2={lx}
+                          y2={vt.isMajor ? 102 : 90}
+                          stroke={isMatchH ? '#059669' : isZeroH ? '#ea580c' : '#1e293b'}
+                          strokeWidth={isMatchH || isZeroH ? 3.2 : vt.isMajor ? 2 : 1.15}
+                        />
+                        {vt.isMajor && (
+                          <text
+                            x={lx}
+                            y={121}
+                            textAnchor="middle"
+                            fontSize="13.5"
+                            fontFamily="'Arial Narrow', 'Segoe UI', sans-serif"
+                            fontWeight="700"
+                            fill={isMatchH ? '#059669' : isZeroH ? '#ea580c' : '#1e293b'}
+                          >
+                            {vt.label}
+                          </text>
+                        )}
+                      </g>
+                    );
+                  })}
+                </>
+              ) : (
+                <>
+                  {/* UPPER SEAM LOUPE (in): Upper Vernier on top (0..66), Upper Beam on bottom (66..132) */}
+                  <rect x={0} y={0} width={740} height={66} fill={`url(#loupe-bevel-${uid})`} />
+                  <rect x={0} y={66} width={740} height={66} fill={`url(#loupe-beam-${uid})`} />
+                  <line x1={0} y1={66} x2={740} y2={66} stroke="#475569" strokeWidth={1.4} />
+                  <line x1={370} y1={0} x2={370} y2={132} stroke="#D95D00" strokeWidth={1} strokeDasharray="3 3" opacity={0.4} />
+
+                  {upperVernierTicks.ticks.map((vt) => {
+                    const posMm = apparentMM + vt.mmOffset;
+                    if (posMm < loupeStartMm - 1 || posMm > loupeEndMm + 1) return null;
+                    const lx = 10 + (posMm - loupeStartMm) * loupePxPerMm;
+                    const isMatchH = showGuideHighlight && vt.i === decomp.vernierIndex;
+                    const isZeroH = showGuideHighlight && vt.i === 0;
+                    return (
+                      <g key={`lu-v-${vt.i}`}>
+                        <line
+                          x1={lx}
+                          y1={vt.isMajor ? 28 : 41}
+                          x2={lx}
+                          y2={66}
+                          stroke={isMatchH ? '#059669' : isZeroH ? '#ea580c' : '#1e293b'}
+                          strokeWidth={isMatchH || isZeroH ? 3.2 : vt.isMajor ? 2 : 1.2}
+                        />
+                        {vt.label && (
+                          <text
+                            x={lx}
+                            y={20}
+                            textAnchor="middle"
+                            fontSize="13.5"
+                            fontFamily="'Arial Narrow', 'Segoe UI', sans-serif"
+                            fontWeight="700"
+                            fill={isMatchH ? '#059669' : isZeroH ? '#ea580c' : '#1e293b'}
+                          >
+                            {vt.label}
+                          </text>
+                        )}
+                      </g>
+                    );
+                  })}
+
+                  {upperMainTicks.mode === 'decimal'
+                    ? upperMainTicks.ticks
+                        .filter((t) => t.mmPos >= loupeStartMm - 1 && t.mmPos <= loupeEndMm + 1)
+                        .map((t) => {
+                          const lx = 10 + (t.mmPos - loupeStartMm) * loupePxPerMm;
+                          const isBaseH = showGuideHighlight && t.idx === decomp.baseMainIndex;
+                          const isMatchH =
+                            showGuideHighlight && t.idx === decomp.coincidentMainIndex;
+                          return (
+                            <g key={`lu-md-${t.idx}`}>
+                              <line
+                                x1={lx}
+                                y1={66}
+                                x2={lx}
+                                y2={t.isInch ? 104 : t.isTenth ? 94 : 84}
+                                stroke={isMatchH ? '#059669' : isBaseH ? '#ea580c' : '#1e293b'}
+                                strokeWidth={isMatchH || isBaseH ? 3.2 : t.isInch ? 2.2 : 1.2}
+                              />
+                              {(t.label || t.subLabel) && (
+                                <text
+                                  x={lx}
+                                  y={121}
+                                  textAnchor="middle"
+                                  fontSize={t.label ? '13.5' : '11'}
+                                  fontFamily="'Arial Narrow', 'Segoe UI', sans-serif"
+                                  fontWeight="700"
+                                  fill={isBaseH ? '#ea580c' : '#1e293b'}
+                                >
+                                  {t.label ? `${t.label}"` : t.subLabel}
+                                </text>
+                              )}
+                            </g>
+                          );
+                        })
+                    : upperMainTicks.ticks
+                        .filter((t) => t.mmPos >= loupeStartMm - 1 && t.mmPos <= loupeEndMm + 1)
+                        .map((t) => {
+                          const lx = 10 + (t.mmPos - loupeStartMm) * loupePxPerMm;
+                          const isBaseH = showGuideHighlight && t.idx === decomp.baseMainIndex;
+                          const isMatchH =
+                            showGuideHighlight && t.idx === decomp.coincidentMainIndex;
+                          return (
+                            <g key={`lu-mf-${t.idx}`}>
+                              <line
+                                x1={lx}
+                                y1={66}
+                                x2={lx}
+                                y2={t.isInch ? 104 : t.isHalf ? 96 : t.isQuarter ? 90 : 82}
+                                stroke={isMatchH ? '#059669' : isBaseH ? '#ea580c' : '#1e293b'}
+                                strokeWidth={isMatchH || isBaseH ? 3.2 : t.isInch ? 2.2 : 1.25}
+                              />
+                              {t.label && (
+                                <text
+                                  x={lx}
+                                  y={121}
+                                  textAnchor="middle"
+                                  fontSize="13.5"
+                                  fontFamily="'Arial Narrow', 'Segoe UI', sans-serif"
+                                  fontWeight="700"
+                                  fill={isBaseH ? '#ea580c' : '#1e293b'}
+                                >
+                                  {`${t.label}"`}
+                                </text>
+                              )}
+                            </g>
+                          );
+                        })}
+                </>
+              )}
+            </svg>
+
+            {/* Loupe Pan Controls so students can scan across the whole vernier */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 bg-[#10141B] px-3 py-1.5 text-[11px] text-slate-300">
+              <label className="flex flex-1 items-center gap-2 font-mono">
+                <span className="shrink-0 text-slate-400">VARRER NÔNIO:</span>
+                <input
+                  type="range"
+                  min={-Math.round(spec.vernierSpanMm)}
+                  max={Math.round(spec.vernierSpanMm)}
+                  step={0.5}
+                  value={loupePanOffsetMm}
+                  onChange={(e) => setLoupePanOffsetMm(Number(e.target.value))}
+                  className="h-1.5 w-full max-w-[260px] cursor-pointer accent-[#D95D00]"
+                  aria-label="Deslizar campo de visão da lupa ao longo do nônio"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() => setLoupePanOffsetMm(0)}
+                className="rounded-sm border border-slate-700 bg-slate-900 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-200 hover:border-[#D95D00]"
               >
-                <defs>
-                  <linearGradient id={`loupe-beam-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
-                    <stop offset="0%" stopColor="#e7ebef" />
-                    <stop offset="100%" stopColor="#cfd5dc" />
-                  </linearGradient>
-                  <linearGradient id={`loupe-bevel-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
-                    <stop offset="0%" stopColor="#c6ccd4" />
-                    <stop offset="100%" stopColor="#aeb5be" />
-                  </linearGradient>
-                </defs>
-
-                {!spec.isInchPrimary ? (
-                  <>
-                    {/* LOWER SEAM LOUPE (mm): Beam on top (0..58), Vernier on bottom (58..116) */}
-                    <rect x={0} y={0} width={700} height={58} fill={`url(#loupe-beam-${uid})`} />
-                    <rect x={0} y={58} width={700} height={58} fill={`url(#loupe-bevel-${uid})`} />
-                    <line x1={0} y1={58} x2={700} y2={58} stroke="#475569" strokeWidth={1.2} />
-
-                    {metricMainTicks
-                      .filter((t) => t.mm >= Math.floor(loupeStartMm) && t.mm <= Math.ceil(loupeEndMm))
-                      .map((t) => {
-                        const lx = 10 + (t.mm - loupeStartMm) * loupePxPerMm;
-                        const isIntH = showGuideHighlight && t.mm === decomp.baseMainIndex;
-                        const isMatchH = showGuideHighlight && t.mm === decomp.coincidentMainIndex;
-                        return (
-                          <g key={`l-m-${t.mm}`}>
-                            <line
-                              x1={lx}
-                              y1={t.isMajor ? 22 : t.isMedium ? 32 : 40}
-                              x2={lx}
-                              y2={58}
-                              stroke={isMatchH ? '#059669' : isIntH ? '#ea580c' : '#1e293b'}
-                              strokeWidth={isMatchH || isIntH ? 3 : t.isMajor ? 1.8 : 1.1}
-                            />
-                            {t.isMajor && (
-                              <text
-                                x={lx}
-                                y={16}
-                                textAnchor="middle"
-                                fontSize="12"
-                                fontFamily="'Arial Narrow', 'Segoe UI', sans-serif"
-                                fontWeight="700"
-                                fill={isIntH ? '#ea580c' : '#1e293b'}
-                              >
-                                {t.mm}
-                              </text>
-                            )}
-                          </g>
-                        );
-                      })}
-
-                    {lowerVernierTicks.map((vt) => {
-                      const posMm = apparentMM + vt.mmOffset;
-                      if (posMm < loupeStartMm - 1 || posMm > loupeEndMm + 1) return null;
-                      const lx = 10 + (posMm - loupeStartMm) * loupePxPerMm;
-                      const isMatchH = showGuideHighlight && vt.i === decomp.vernierIndex;
-                      const isZeroH = showGuideHighlight && vt.i === 0;
-                      return (
-                        <g key={`l-v-${vt.i}`}>
-                          <line
-                            x1={lx}
-                            y1={58}
-                            x2={lx}
-                            y2={vt.isMajor ? 90 : 79}
-                            stroke={isMatchH ? '#059669' : isZeroH ? '#ea580c' : '#1e293b'}
-                            strokeWidth={isMatchH || isZeroH ? 3 : vt.isMajor ? 1.8 : 1.05}
-                          />
-                          {vt.isMajor && (
-                            <text
-                              x={lx}
-                              y={106}
-                              textAnchor="middle"
-                              fontSize="12"
-                              fontFamily="'Arial Narrow', 'Segoe UI', sans-serif"
-                              fontWeight="700"
-                              fill={isMatchH ? '#059669' : isZeroH ? '#ea580c' : '#1e293b'}
-                            >
-                              {vt.label}
-                            </text>
-                          )}
-                        </g>
-                      );
-                    })}
-                  </>
-                ) : (
-                  <>
-                    {/* UPPER SEAM LOUPE (in): Upper Vernier on top (0..58), Upper Beam on bottom (58..116) */}
-                    <rect x={0} y={0} width={700} height={58} fill={`url(#loupe-bevel-${uid})`} />
-                    <rect x={0} y={58} width={700} height={58} fill={`url(#loupe-beam-${uid})`} />
-                    <line x1={0} y1={58} x2={700} y2={58} stroke="#475569" strokeWidth={1.2} />
-
-                    {upperVernierTicks.ticks.map((vt) => {
-                      const posMm = apparentMM + vt.mmOffset;
-                      if (posMm < loupeStartMm - 1 || posMm > loupeEndMm + 1) return null;
-                      const lx = 10 + (posMm - loupeStartMm) * loupePxPerMm;
-                      const isMatchH = showGuideHighlight && vt.i === decomp.vernierIndex;
-                      const isZeroH = showGuideHighlight && vt.i === 0;
-                      return (
-                        <g key={`lu-v-${vt.i}`}>
-                          <line
-                            x1={lx}
-                            y1={vt.isMajor ? 26 : 37}
-                            x2={lx}
-                            y2={58}
-                            stroke={isMatchH ? '#059669' : isZeroH ? '#ea580c' : '#1e293b'}
-                            strokeWidth={isMatchH || isZeroH ? 3 : vt.isMajor ? 1.8 : 1.1}
-                          />
-                          {vt.label && (
-                            <text
-                              x={lx}
-                              y={19}
-                              textAnchor="middle"
-                              fontSize="12"
-                              fontFamily="'Arial Narrow', 'Segoe UI', sans-serif"
-                              fontWeight="700"
-                              fill={isMatchH ? '#059669' : isZeroH ? '#ea580c' : '#1e293b'}
-                            >
-                              {vt.label}
-                            </text>
-                          )}
-                        </g>
-                      );
-                    })}
-
-                    {upperMainTicks.mode === 'decimal'
-                      ? upperMainTicks.ticks
-                          .filter((t) => t.mmPos >= loupeStartMm - 1 && t.mmPos <= loupeEndMm + 1)
-                          .map((t) => {
-                            const lx = 10 + (t.mmPos - loupeStartMm) * loupePxPerMm;
-                            const isBaseH = showGuideHighlight && t.idx === decomp.baseMainIndex;
-                            const isMatchH =
-                              showGuideHighlight && t.idx === decomp.coincidentMainIndex;
-                            return (
-                              <g key={`lu-md-${t.idx}`}>
-                                <line
-                                  x1={lx}
-                                  y1={58}
-                                  x2={lx}
-                                  y2={t.isInch ? 92 : t.isTenth ? 84 : 76}
-                                  stroke={isMatchH ? '#059669' : isBaseH ? '#ea580c' : '#1e293b'}
-                                  strokeWidth={isMatchH || isBaseH ? 3 : t.isInch ? 2 : 1.1}
-                                />
-                                {(t.label || t.subLabel) && (
-                                  <text
-                                    x={lx}
-                                    y={107}
-                                    textAnchor="middle"
-                                    fontSize={t.label ? '12.5' : '10.5'}
-                                    fontFamily="'Arial Narrow', 'Segoe UI', sans-serif"
-                                    fontWeight="700"
-                                    fill={isBaseH ? '#ea580c' : '#1e293b'}
-                                  >
-                                    {t.label ? `${t.label}"` : t.subLabel}
-                                  </text>
-                                )}
-                              </g>
-                            );
-                          })
-                      : upperMainTicks.ticks
-                          .filter((t) => t.mmPos >= loupeStartMm - 1 && t.mmPos <= loupeEndMm + 1)
-                          .map((t) => {
-                            const lx = 10 + (t.mmPos - loupeStartMm) * loupePxPerMm;
-                            const isBaseH = showGuideHighlight && t.idx === decomp.baseMainIndex;
-                            const isMatchH =
-                              showGuideHighlight && t.idx === decomp.coincidentMainIndex;
-                            return (
-                              <g key={`lu-mf-${t.idx}`}>
-                                <line
-                                  x1={lx}
-                                  y1={58}
-                                  x2={lx}
-                                  y2={t.isInch ? 92 : t.isHalf ? 85 : t.isQuarter ? 80 : 74}
-                                  stroke={isMatchH ? '#059669' : isBaseH ? '#ea580c' : '#1e293b'}
-                                  strokeWidth={isMatchH || isBaseH ? 3 : t.isInch ? 2 : 1.15}
-                                />
-                                {t.label && (
-                                  <text
-                                    x={lx}
-                                    y={107}
-                                    textAnchor="middle"
-                                    fontSize="12.5"
-                                    fontFamily="'Arial Narrow', 'Segoe UI', sans-serif"
-                                    fontWeight="700"
-                                    fill={isBaseH ? '#ea580c' : '#1e293b'}
-                                  >
-                                    {`${t.label}"`}
-                                  </text>
-                                )}
-                              </g>
-                            );
-                          })}
-                  </>
-                )}
-              </svg>
+                {hideAnswerHints ? 'Centralizar Nônio' : 'Focar Coincidência'}
+              </button>
             </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Subtle Interaction Hint */}
       <p className="text-center text-[11px] text-[var(--lab-ink-subtle)]">
