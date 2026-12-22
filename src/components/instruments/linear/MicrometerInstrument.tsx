@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useId, useRef, useState } from 'react';
+import { MicrometerExternalCadView } from '@/components/instruments/linear/MicrometerExternalCadView';
 import { computeLinearScaleLoupeViewport } from '@/domain/loupe';
 import type { InstrumentRenderProps } from '@/domain/types';
 import { clamp, formatBrazilianNumber, quantizeToResolution } from '@/domain/units';
@@ -8,7 +9,15 @@ import { clamp, formatBrazilianNumber, quantizeToResolution } from '@/domain/uni
 const VIEW_W = 980;
 const VIEW_H = 420;
 
-export function MicrometerInstrument({
+export function MicrometerInstrument(props: InstrumentRenderProps) {
+  const subtype = props.variant.subtype ?? 'external';
+  if (subtype === 'external' && props.variant.technology === 'analog') {
+    return <MicrometerExternalCadView {...props} />;
+  }
+  return <MicrometerStandardInstrument {...props} />;
+}
+
+function MicrometerStandardInstrument({
   variant,
   state,
   reading,
