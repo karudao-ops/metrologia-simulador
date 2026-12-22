@@ -1,0 +1,19 @@
+1
+00:00:02,911 --> 00:00:08,426
+SÚBITO INTERNO • PONTO DE INVERSÃO — Como encontrar o diâmetro real de um furo de precisão usando o súbito com relógio comparador?
+
+2
+00:00:08,426 --> 00:00:17,324
+OSCILANDO A HASTE (−10° → 0° → +10°) — Balance o súbito no eixo do furo: o ponteiro avança, para no PONTO DE INVERSÃO (0°) e retorna!
+
+3
+00:00:17,324 --> 00:00:24,343
+CENTRO 0° = DIÂMETRO VERDADEIRO — O ponto de inversão (menor leitura) elimina a inclinação da haste e revela a cota exata em 0°.
+
+4
+00:00:24,343 --> 00:00:31,431
+DETECTANDO OVALIZAÇÃO NO FURO (0° → 90°) — Agora giramos o furo em 90°: observe o ponteiro deslocar pela diferença entre Ømáx e Ømín!
+
+5
+00:00:31,431 --> 00:00:35,435
+AULA INTERATIVA EM PROJEÇÃO • DIMENSIO METROLAB — Use o Modo Projeção grátis em sala de aula: metrologia-simulador-well.web.app

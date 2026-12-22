@@ -4,6 +4,8 @@ node_modules/
 # Next.js / Static Export
 .next/
 out/
+functions/lib/
+marketing-videos/*.webm
 
 # Local deployment & tooling caches
 .vercel/

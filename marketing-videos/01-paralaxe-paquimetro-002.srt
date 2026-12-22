@@ -1,0 +1,19 @@
+1
+00:00:02,503 --> 00:00:08,019
+ERRO DE PARALAXE • PAQUÍMETRO 0,02 MM — Você sabia que inclinar a cabeça ao ler o paquímetro pode reprovar uma peça boa?
+
+2
+00:00:08,019 --> 00:00:13,030
+VISADA ORTOGONAL 0° — Em 0°, a lupa óptica mostra a coincidência exata no nônio de 50 divisões: 34,64 mm.
+
+3
+00:00:13,030 --> 00:00:20,087
+PARALAXE +18° (DIREITA) — Ao deslocar o ângulo de visão para +18°, o traço aparente escorrega e induz erro de leitura!
+
+4
+00:00:20,087 --> 00:00:27,058
+PARALAXE −18° (ESQUERDA) — Inclinando para o lado oposto (−18°), a coincidência aparente muda completamente de posição.
+
+5
+00:00:27,058 --> 00:00:31,641
+CORREÇÃO IMEDIATA • DIMENSIO METROLAB — Alinhe sempre a visão em 0°. Pratique grátis: metrologia-simulador-well.web.app

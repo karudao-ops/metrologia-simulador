@@ -1,0 +1,19 @@
+1
+00:00:02,391 --> 00:00:07,898
+PEGADINHA CLÁSSICA • MICRÔMETRO DE PROFUNDIDADE — Por que tantos técnicos erram a leitura no micrômetro de profundidade? A escala é INVERTIDA (25 ← 0)!
+
+2
+00:00:07,898 --> 00:00:17,455
+LEITURA CRESCENTE DA DIREITA PARA A ESQUERDA — Diferente do micrômetro externo, o tambor COBRE os números à medida que a haste aprofunda.
+
+3
+00:00:17,455 --> 00:00:22,966
+ATENÇÃO AO TRAÇO DE 0,50 MM NA BAINHA — Em 12,78 mm, o 12 está coberto pelo tambor e o traço de 0,50 mm aparece logo antes: 12,50 + 0,28 mm.
+
+4
+00:00:22,966 --> 00:00:29,915
+PROFUNDIDADE MÁXIMA • 19,42 MM — Quanto mais a haste desce, menos números ficam visíveis — confirme sempre na lupa óptica!
+
+5
+00:00:29,915 --> 00:00:33,927
+TREINE SEM MEDO DE ERRAR • DIMENSIO METROLAB — Domine a escala invertida na bancada gratuita: metrologia-simulador-well.web.app
