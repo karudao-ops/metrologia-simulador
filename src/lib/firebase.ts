@@ -28,9 +28,12 @@ import {
   type Firestore,
 } from 'firebase/firestore';
 import {
-  buildNewUserProfile,
+  buildDimensioAdminPatch,
+  buildDimensioSignupDocument,
   coerceDimensioUserProfile,
+  isDimensioOpenValidationActive,
   mapFirebaseAuthError,
+  type DimensioAuthSettingsSnapshot,
   type DimensioAccountStatus,
   type DimensioUserProfile,
   type DimensioUserRole,
@@ -92,9 +95,20 @@ function extractAuthErrorCode(err: unknown): string | undefined {
   return undefined;
 }
 
+async function readDimensioAuthSettings(db: Firestore): Promise<DimensioAuthSettingsSnapshot | null> {
+  try {
+    const snap = await getDoc(doc(db, 'platformConfig', 'authSettings'));
+    return snap.exists() ? (snap.data() as DimensioAuthSettingsSnapshot) : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Fetch or bootstrap a user profile inside the shared DIMENSIO `users/{uid}` collection.
- * New accounts ALWAYS receive `role: 'student'` and `status: 'pending'`.
+ * New accounts are written in DIMENSIO's native format (see `buildDimensioSignupDocument`):
+ * `role: 'user'` + `status: 'pending'` awaiting manual approval, or already active students while
+ * DIMENSIO's open validation window is on.
  */
 export async function ensureUserProfile(
   firebaseUser: User,
@@ -114,9 +128,9 @@ export async function ensureUserProfile(
       ...snap.data(),
     });
     if (coerced) {
-      // Best-effort update of lastLoginAt without touching privileged fields
+      // Best-effort update of `last_login` (a self-update key allowed by DIMENSIO rules)
       try {
-        await updateDoc(ref, { lastLoginAt: new Date().toISOString() });
+        await updateDoc(ref, { last_login: new Date().toISOString() });
       } catch {
         // Ignore if rules restrict updates for pending/suspended accounts
       }
@@ -124,15 +138,30 @@ export async function ensureUserProfile(
     }
   }
 
-  const profile = buildNewUserProfile({
+  const baseInput = {
     uid: firebaseUser.uid,
     name: overrides?.name || firebaseUser.displayName || firebaseUser.email?.split('@')[0] || 'Aluno',
     email: firebaseUser.email || '',
     registrationId: overrides?.registrationId,
-  });
+  };
+  const authSettings = await readDimensioAuthSettings(services.db);
+  const openValidation = isDimensioOpenValidationActive(new Date(), authSettings);
 
-  await setDoc(ref, profile);
-  return profile;
+  let payload = buildDimensioSignupDocument({ ...baseInput, openValidation });
+  try {
+    await setDoc(ref, payload);
+  } catch (err) {
+    // Client clock or cached settings may disagree with the rules window: retry with the other mode once.
+    if (extractAuthErrorCode(err) !== 'permission-denied') throw err;
+    payload = buildDimensioSignupDocument({ ...baseInput, openValidation: !openValidation });
+    await setDoc(ref, payload);
+  }
+
+  const created = coerceDimensioUserProfile(payload);
+  if (!created) {
+    throw new Error('Perfil DIMENSIO inválido após o cadastro.');
+  }
+  return created;
 }
 
 export async function signInWithEmail(
@@ -261,10 +290,9 @@ export async function updateDimensioUserAccess(
   if (!services) {
     throw new Error('Firebase não configurado.');
   }
-  await updateDoc(doc(services.db, 'users', uid), {
-    ...patch,
-    updatedAt: new Date().toISOString(),
-  });
+  // Translate to DIMENSIO's stored vocabulary (approved → active) before writing
+  const actorEmail = services.auth.currentUser?.email ?? '';
+  await updateDoc(doc(services.db, 'users', uid), buildDimensioAdminPatch(patch, actorEmail));
 }
 
 // ==================== CLASSES, ASSIGNMENTS & ATTEMPTS ====================

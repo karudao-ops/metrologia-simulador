@@ -70,6 +70,160 @@ export function isValidStatus(value: unknown): value is DimensioAccountStatus {
   return value === 'pending' || value === 'approved' || value === 'suspended';
 }
 
+// ==================== DIMENSIO STORAGE COMPATIBILITY ====================
+// The DIMENSIO portal is the source of truth for `users/{uid}`. It stores legacy values
+// (`role: 'user'`, `status: 'active'`, `emailValidated`, `displayName`, `created_at`, `last_login`)
+// and its Firestore rules only accept a fixed whitelist of keys. MetroLab keeps a clean internal
+// model and translates at the boundary with the pure helpers below.
+
+/** Role values accepted by the shared DIMENSIO Firestore rules. */
+export type DimensioStoredRole = 'user' | 'student' | 'teacher' | 'admin';
+
+/** Status values accepted by the shared DIMENSIO Firestore rules. */
+export type DimensioStoredStatus = 'pending' | 'active' | 'approved' | 'suspended';
+
+/** Hard deadline enforced by DIMENSIO firestore.rules: `request.time <= timestamp.date(2027, 1, 12)`. */
+export const DIMENSIO_OPEN_VALIDATION_RULES_DEADLINE = '2027-01-12T00:00:00Z';
+
+/** Default portal deadline (`BETA_OPEN_ACCESS_UNTIL` in DIMENSIO PlatformStore.js). */
+export const DIMENSIO_OPEN_VALIDATION_DEFAULT_UNTIL = '2027-01-11T23:59:59-03:00';
+
+/** Keys DIMENSIO rules allow on self-created profiles (`hasAllowedSelfCreateKeys`). */
+export const DIMENSIO_SELF_CREATE_KEYS = [
+  'uid',
+  'email',
+  'displayName',
+  'role',
+  'status',
+  'emailValidated',
+  'createdAt',
+  'created_at',
+  'last_login',
+  'registrationId',
+] as const;
+
+export interface DimensioAuthSettingsSnapshot {
+  openValidationUntil?: unknown;
+  openValidationClosed?: unknown;
+}
+
+/**
+ * Map any stored DIMENSIO role to the MetroLab role. Legacy `user` and unknown values become `student`
+ * (fail-secure: never escalate privileges on malformed data).
+ */
+export function normalizeDimensioRole(value: unknown): DimensioUserRole {
+  if (value === 'admin') return 'admin';
+  if (value === 'teacher') return 'teacher';
+  return 'student';
+}
+
+/**
+ * Map a stored DIMENSIO status to the MetroLab status.
+ * - `active` and `approved` → `approved`, except non-admin accounts still awaiting e-mail validation
+ *   (`emailValidated === false`), which DIMENSIO also blocks → `pending`.
+ * - `suspended` → `suspended`; anything else → `pending`.
+ */
+export function normalizeDimensioStatus(
+  value: unknown,
+  options: { emailValidated?: unknown; role?: DimensioUserRole } = {}
+): DimensioAccountStatus {
+  if (value === 'suspended') return 'suspended';
+  if (value === 'active' || value === 'approved') {
+    if (options.role !== 'admin' && options.emailValidated === false) return 'pending';
+    return 'approved';
+  }
+  return 'pending';
+}
+
+/** Convert a MetroLab status to the canonical value written to DIMENSIO (`approved` → `active`). */
+export function toDimensioStoredStatus(status: DimensioAccountStatus): DimensioStoredStatus {
+  return status === 'approved' ? 'active' : status;
+}
+
+/** Convert a MetroLab role to the value written to DIMENSIO. */
+export function toDimensioStoredRole(role: DimensioUserRole): DimensioStoredRole {
+  return role;
+}
+
+/**
+ * Mirror of DIMENSIO's "Modo Validação Aberta": new accounts enter already active as students
+ * until the deadline, unless the admin closed it early (`platformConfig/authSettings.openValidationClosed`).
+ * The rules deadline is a hard cap regardless of `openValidationUntil`.
+ */
+export function isDimensioOpenValidationActive(
+  now: Date,
+  authSettings: DimensioAuthSettingsSnapshot | null | undefined
+): boolean {
+  if (authSettings?.openValidationClosed === true) return false;
+  const nowMs = now.getTime();
+  const rulesDeadline = Date.parse(DIMENSIO_OPEN_VALIDATION_RULES_DEADLINE);
+  const configured =
+    typeof authSettings?.openValidationUntil === 'string'
+      ? Date.parse(authSettings.openValidationUntil)
+      : Date.parse(DIMENSIO_OPEN_VALIDATION_DEFAULT_UNTIL);
+  const portalDeadline = Number.isFinite(configured) ? configured : rulesDeadline;
+  return nowMs <= Math.min(portalDeadline, rulesDeadline);
+}
+
+/**
+ * Build the exact Firestore document MetroLab writes when a user signs up, restricted to the keys
+ * DIMENSIO rules accept on self-create.
+ * - Normal mode: `role: 'user'`, `status: 'pending'`, `emailValidated: false` (manual admin approval).
+ * - Open validation mode: `role: 'student'`, `status: 'active'`, `emailValidated: true`.
+ */
+export function buildDimensioSignupDocument(input: {
+  uid: string;
+  name: string;
+  email: string;
+  registrationId?: string;
+  nowIso?: string;
+  openValidation: boolean;
+}): Record<(typeof DIMENSIO_SELF_CREATE_KEYS)[number], string | boolean> {
+  const nowIso = input.nowIso ?? new Date().toISOString();
+  const email = normalizeEmail(input.email);
+  const displayName =
+    input.name.trim().replace(/\s+/g, ' ').slice(0, 120) || email.split('@')[0] || 'Usuário';
+  return {
+    uid: input.uid.trim(),
+    email,
+    displayName,
+    role: input.openValidation ? 'student' : 'user',
+    status: input.openValidation ? 'active' : 'pending',
+    emailValidated: input.openValidation,
+    createdAt: nowIso,
+    created_at: nowIso,
+    last_login: nowIso,
+    registrationId: (input.registrationId ?? '').trim().slice(0, 32),
+  };
+}
+
+/**
+ * Build the admin patch written to DIMENSIO when a MetroLab admin changes role/status.
+ * Approving from MetroLab is a manual admin decision, so e-mail validation is marked as done
+ * (otherwise DIMENSIO would keep the account blocked as "awaiting_validation").
+ */
+export function buildDimensioAdminPatch(
+  patch: { role?: DimensioUserRole; status?: DimensioAccountStatus; registrationId?: string },
+  actorEmail: string,
+  nowIso: string = new Date().toISOString()
+): Record<string, string | boolean> {
+  const out: Record<string, string | boolean> = {};
+  if (patch.role) out.role = toDimensioStoredRole(patch.role);
+  if (patch.status) {
+    out.status = toDimensioStoredStatus(patch.status);
+    out.statusUpdatedAt = nowIso;
+    out.statusUpdatedBy = normalizeEmail(actorEmail).slice(0, 254);
+    if (patch.status === 'approved') {
+      out.approvedAt = nowIso;
+      out.emailValidated = true;
+    }
+  }
+  if (typeof patch.registrationId === 'string') {
+    out.registrationId = patch.registrationId.trim().slice(0, 32);
+  }
+  return out;
+}
+
 /**
  * Build the default profile payload for a newly registered user in the shared DIMENSIO collection.
  * All newly created accounts enter with role = 'student' and status = 'pending' awaiting manual admin approval.
@@ -244,6 +398,8 @@ export function coerceDimensioUserProfile(raw: unknown): DimensioUserProfile | n
   const createdAt =
     typeof obj.createdAt === 'string'
       ? obj.createdAt
+      : typeof obj.created_at === 'string'
+        ? obj.created_at
       : obj.createdAt &&
           typeof obj.createdAt === 'object' &&
           'toDate' in obj.createdAt &&
@@ -251,17 +407,36 @@ export function coerceDimensioUserProfile(raw: unknown): DimensioUserProfile | n
         ? (obj.createdAt as { toDate: () => Date }).toDate().toISOString()
         : nowIso;
 
+  // Accept both MetroLab and DIMENSIO legacy vocabularies (user/active/emailValidated)
+  const role = normalizeDimensioRole(obj.role);
+  const status = normalizeDimensioStatus(obj.status, {
+    emailValidated: obj.emailValidated,
+    role,
+  });
+  const lastLoginAt =
+    typeof obj.lastLoginAt === 'string'
+      ? obj.lastLoginAt
+      : typeof obj.last_login === 'string'
+        ? obj.last_login
+        : undefined;
+  const updatedAt =
+    typeof obj.updatedAt === 'string'
+      ? obj.updatedAt
+      : typeof obj.statusUpdatedAt === 'string'
+        ? obj.statusUpdatedAt
+        : undefined;
+
   return {
     uid: obj.uid.trim(),
     name: rawName,
     email,
-    role: isValidRole(obj.role) ? obj.role : 'student',
-    status: isValidStatus(obj.status) ? obj.status : 'pending',
+    role,
+    status,
     registrationId:
       typeof obj.registrationId === 'string' ? obj.registrationId.trim() : '',
     createdAt,
-    ...(typeof obj.updatedAt === 'string' ? { updatedAt: obj.updatedAt } : {}),
-    ...(typeof obj.lastLoginAt === 'string' ? { lastLoginAt: obj.lastLoginAt } : {}),
+    ...(updatedAt ? { updatedAt } : {}),
+    ...(lastLoginAt ? { lastLoginAt } : {}),
   };
 }
 
