@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
+import { DialIndicatorCadView } from '@/components/instruments/other/DialIndicatorCadView';
 import { computeRadialLoupeViewport } from '@/domain/loupe';
 import type { InstrumentRenderProps } from '@/domain/types';
 import { clamp, formatBrazilianNumber, quantizeToResolution } from '@/domain/units';
@@ -20,7 +21,14 @@ function polarToCartesian(cx: number, cy: number, r: number, angleDegFromTop: nu
   };
 }
 
-export function DialIndicatorInstrument({
+export function DialIndicatorInstrument(props: InstrumentRenderProps) {
+  if (props.variant.technology === 'analog') {
+    return <DialIndicatorCadView {...props} />;
+  }
+  return <DialIndicatorStandardInstrument {...props} />;
+}
+
+function DialIndicatorStandardInstrument({
   variant,
   state,
   reading,
