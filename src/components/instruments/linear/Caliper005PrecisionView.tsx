@@ -5,24 +5,31 @@ import type { InstrumentRenderProps } from '@/domain/types';
 import { clamp, formatBrazilianNumber, quantizeToResolution } from '@/domain/units';
 
 /**
- * High-precision Mitutoyo 530-101 style 0,05 mm Universal Caliper view (1 mm = 8 px, 39 mm long vernier).
- * Uses an open-window slider frame so the main satin-chrome scale is 100% visible above the recessed
- * vernier bevel, with non-overlapping zero-datum jaws, knurled locking screw & thumb roller,
- * moving chamfered depth rod, Guide Mode (X-Ray) coincidence highlight, parallax, and Optical Loupe.
+ * High-precision 0,05 mm Universal Caliper modeled directly from the user's SolidWorks
+ * assembly (Paquimetro.SLDASM — orthographic elevation proportions, 1 mm = 7 px):
+ * - Open-front slider (wraps behind the beam — zero vertical bars blocking the main scale)
+ * - Dual main scale: upper imperial (0..6 in, 1/16") + lower metric (0..150 mm, DIN 862)
+ * - Upper 1/128" vernier bar with twin gib screws & diamond-knurled locking thumbscrew
+ * - Lower 39 mm long vernier bevel (20 divisions = 0,05 mm) + semi-circular knurled thumb wheel
+ * - Brass gib strip, Phillips end-stop screws, moving notched depth rod, and ground relieved jaws
+ * - Full MetroLab integration: CTM drag, wheel, keyboard arrows, Guide Mode, Hide Readout,
+ *   parallax displacement, brass virtual workpiece, and 3,5× Optical Loupe.
  */
 
 const CONFIG = {
-  JAW_ZERO_X: 120,          // Measuring datum plane where fixed & movable jaws meet at 0,00 mm
-  SCALE_ZERO_X: 162,        // X coordinate of the 0 mm tick on main scale & 0 tick on vernier
-  PX_PER_MM: 8,             // 1 mm real = 8 px in SVG
-  MAX_MM: 150,              // Nominal measuring capacity (0 to 150 mm)
-  BEAM_SCALE_MAX_MM: 190,   // Extended main scale so all 39 mm of the vernier align at 150,00 mm
+  JAW_ZERO_X: 148,          // Measuring datum plane where fixed & movable jaws touch at 0,00 mm
+  SCALE_ZERO_X: 162,        // X coordinate of main scale 0 mm tick & vernier 0 tick
+  PX_PER_MM: 7,             // 1 mm real = 7 px (fits 150 mm beam + jaws cleanly at ~3.2:1 ratio)
+  MAX_MM: 150,              // Nominal capacity (0 to 150 mm)
+  BEAM_SCALE_MAX_MM: 190,   // Extended ticks so the 39 mm vernier stays supported at 150,00 mm
   RESOLUTION: 0.05,         // 0,05 mm (1/20 mm)
   VERNIER_DIVS: 20,         // 20 divisions (0..10 with half-tenths)
-  VERNIER_SPAN_MM: 39,      // Standard Mitutoyo 530-101 long vernier (39 mm = 20 divisions)
-  SEAM_Y: 158,              // Exact meeting line between main scale ticks and vernier bevel ticks
-  VIEW_W: 1840,
-  VIEW_H: 390,
+  VERNIER_SPAN_MM: 39,      // Long vernier: 39 mm / 20 = 1,95 mm/div
+  BEAM_TOP_Y: 128,          // Upper edge of satin-steel beam (inch scale seam)
+  BEAM_BOTTOM_Y: 240,       // Lower edge of satin-steel beam (metric scale / vernier seam)
+  BEAM_RIGHT_X: 1536,       // Right end of fixed beam (end-stop with 2 Phillips screws)
+  VIEW_W: 1670,
+  VIEW_H: 505,
 } as const;
 
 export function Caliper005PrecisionView({
@@ -93,7 +100,7 @@ export function Caliper005PrecisionView({
     [variant.min, maxAllowedMm, state.rawValue, onStateChange]
   );
 
-  // Keyboard arrows ← / → (±0,05 mm; Shift = ±1,00 mm) when not typing in an input
+  // Keyboard arrows ← / → (±0,05 mm; Shift = ±1,00 mm)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -167,20 +174,45 @@ export function Caliper005PrecisionView({
     updateCaliper(steps * CONFIG.RESOLUTION);
   };
 
-  // Precomputed main scale ticks (0..190 mm), rising upward from SEAM_Y = 158
+  // Main metric scale ticks (0..190 mm), rising upward from BEAM_BOTTOM_Y = 240
   const mainTicks = useMemo(() => {
     const list: Array<{ mm: number; x: number; isMajor: boolean; isMedium: boolean; y1: number }> = [];
     for (let mm = 0; mm <= CONFIG.BEAM_SCALE_MAX_MM; mm += 1) {
       const x = CONFIG.SCALE_ZERO_X + mm * CONFIG.PX_PER_MM;
       const isMajor = mm % 10 === 0;
       const isMedium = mm % 5 === 0 && !isMajor;
-      const tickHeight = isMajor ? 18 : isMedium ? 13 : 9;
-      list.push({ mm, x, isMajor, isMedium, y1: CONFIG.SEAM_Y - tickHeight });
+      const tickHeight = isMajor ? 26 : isMedium ? 19 : 13;
+      list.push({ mm, x, isMajor, isMedium, y1: CONFIG.BEAM_BOTTOM_Y - tickHeight });
     }
     return list;
   }, []);
 
-  // Precomputed Mitutoyo 530-101 39 mm long vernier ticks (20 divisions = 1,95 mm/div)
+  // Upper imperial reference scale ticks (0..6 in, 1/16" subdivisions), descending from BEAM_TOP_Y = 128
+  const inchTicks = useMemo(() => {
+    const list: Array<{ idx: number; x: number; isInch: boolean; isHalf: boolean; isQuarter: boolean; y2: number; label: string }> = [];
+    const totalSixteenths = 6 * 16 + 8; // 6.5 inches
+    const pxPerSixteenth = (25.4 / 16) * CONFIG.PX_PER_MM;
+    for (let i = 0; i <= totalSixteenths; i += 1) {
+      const x = CONFIG.SCALE_ZERO_X + i * pxPerSixteenth;
+      if (x > CONFIG.BEAM_RIGHT_X - 42) break;
+      const isInch = i % 16 === 0;
+      const isHalf = i % 8 === 0 && !isInch;
+      const isQuarter = i % 4 === 0 && !isInch && !isHalf;
+      const h = isInch ? 24 : isHalf ? 18 : isQuarter ? 14 : 10;
+      list.push({
+        idx: i,
+        x,
+        isInch,
+        isHalf,
+        isQuarter,
+        y2: CONFIG.BEAM_TOP_Y + h,
+        label: isInch && i > 0 ? String(i / 16) : '',
+      });
+    }
+    return list;
+  }, []);
+
+  // Lower 39 mm long vernier ticks (20 divisions = 1,95 mm/div)
   const vernierTicks = useMemo(() => {
     const stepMM = CONFIG.VERNIER_SPAN_MM / CONFIG.VERNIER_DIVS; // 1.95 mm
     const list: Array<{ i: number; x: number; isEven: boolean; label: string }> = [];
@@ -192,21 +224,35 @@ export function Caliper005PrecisionView({
         i,
         x,
         isEven,
-        label: isEven ? (labelVal === 10 ? '0' : String(labelVal)) : '',
+        label: isEven ? String(labelVal) : '',
       });
     }
     return list;
   }, []);
 
-  // Virtual workpiece dimension between external jaws (x = JAW_ZERO_X .. JAW_ZERO_X + width)
+  // Upper 1/128" vernier ticks (8 divisions spanning 7/16" = 11.1125 mm)
+  const inchVernierTicks = useMemo(() => {
+    const stepMm = (7 * 25.4) / (16 * 8); // 1.3890625 mm
+    const list: Array<{ i: number; x: number; label: string }> = [];
+    for (let i = 0; i <= 8; i += 1) {
+      list.push({
+        i,
+        x: CONFIG.SCALE_ZERO_X + i * stepMm * CONFIG.PX_PER_MM,
+        label: i === 0 || i === 4 || i === 8 ? String(i) : '',
+      });
+    }
+    return list;
+  }, []);
+
+  // Virtual brass workpiece clamped between external jaws (matching SolidWorks Render 5)
   const workpieceActualMm = clamp(workpiece.nominal + workpiece.baseDeviation, 4, CONFIG.MAX_MM - 2);
   const workpieceWidthPx = workpieceActualMm * CONFIG.PX_PER_MM;
 
-  // Dynamic depth rod protrusion to the right of the beam end (x = 1716)
-  const depthRodProtrusionPx = Math.min(108, 12 + translateX * 0.08);
-  const depthRodEndX = 1716 + depthRodProtrusionPx;
+  // Dynamic notched depth rod emerging from the right end of the beam
+  const depthRodLengthPx = Math.min(118, 22 + translateX * 0.09);
+  const depthRodTipX = CONFIG.BEAM_RIGHT_X + depthRodLengthPx;
 
-  // Optical Loupe centered on active coincidence (or vernier midpoint during blind test)
+  // Optical Loupe centered on active coincidence (or vernier midpoint during blind exercise)
   const loupeCenterMm = hideAnswerHints
     ? apparentMM + CONFIG.VERNIER_SPAN_MM * 0.45
     : apparentMM + vernierIndex * (CONFIG.VERNIER_SPAN_MM / CONFIG.VERNIER_DIVS);
@@ -215,11 +261,10 @@ export function Caliper005PrecisionView({
   const loupeEndMm = loupeStartMm + loupeWindowHalfMm * 2;
   const loupePxPerMm = 680 / (loupeEndMm - loupeStartMm);
 
-  // Slider geometry bounds around the 39 mm vernier (SCALE_ZERO_X = 162 .. 162 + 312 = 474)
-  const sliderLeftX = CONFIG.JAW_ZERO_X; // 120
-  const windowLeftX = 150;
-  const windowRightX = 486;
-  const sliderRightX = 508;
+  // Slider horizontal span (matching SolidWorks orthographic proportions)
+  const sliderLeftX = CONFIG.JAW_ZERO_X; // 148
+  const sliderRightX = 492;              // Right end of upper & lower slider bars (past 39 mm vernier at x=435)
+  const thumbWheelCx = sliderRightX - 42;
 
   return (
     <div className="w-full space-y-3">
@@ -298,178 +343,327 @@ export function Caliper005PrecisionView({
         </div>
       </div>
 
-      {/* Mitutoyo 530-101 Viewport (1 mm = 8 px real satin-chrome geometry) */}
-      <div className="w-full overflow-x-auto rounded-sm border border-slate-700/80 bg-[#13161C] px-3 py-5 select-none">
+      {/* Orthographic SolidWorks-Faithful Caliper Viewport */}
+      <div className="w-full overflow-x-auto rounded-sm border border-slate-700/80 bg-gradient-to-b from-[#ECEFF3] via-[#F5F7FA] to-[#E4E8EE] px-3 py-5 select-none">
         <svg
           ref={svgRef}
           viewBox={`0 0 ${CONFIG.VIEW_W} ${CONFIG.VIEW_H}`}
           onWheel={handleWheel}
-          className="mx-auto block h-auto min-w-[980px] w-full max-w-[1540px]"
+          className="mx-auto block h-auto min-w-[960px] w-full max-w-[1560px]"
           role="img"
-          aria-label="Simulador de Paquímetro Universal Mitutoyo 530-101 resolução 0,05 mm"
+          aria-label="Simulador de Paquímetro Universal 0,05 mm modelado com geometria CAD real"
         >
           <defs>
-            {/* Acabamento cromo-acetinado da régua fixa */}
-            <linearGradient id={`satin-beam-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor="#d8dee6" />
-              <stop offset="18%" stopColor="#eef2f6" />
-              <stop offset="52%" stopColor="#dde3eb" />
-              <stop offset="88%" stopColor="#c4cdd8" />
-              <stop offset="100%" stopColor="#9aa5b4" />
+            {/* Aço inox cromo-acetinado da régua fixa */}
+            <linearGradient id={`cad-beam-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#d5dae0" />
+              <stop offset="22%" stopColor="#e7ebef" />
+              <stop offset="55%" stopColor="#dce1e7" />
+              <stop offset="88%" stopColor="#cfd5dc" />
+              <stop offset="100%" stopColor="#bfc6cf" />
             </linearGradient>
 
-            {/* Aço polido dos bicos e orelhas */}
-            <linearGradient id={`polished-jaw-${uid}`} x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="#94a3b8" />
-              <stop offset="30%" stopColor="#e2e8f0" />
-              <stop offset="68%" stopColor="#f8fafc" />
-              <stop offset="100%" stopColor="#cbd5e1" />
+            {/* Aço fosco/retificado dos bicos e orelhas */}
+            <linearGradient id={`cad-jaw-${uid}`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#c5cbd3" />
+              <stop offset="45%" stopColor="#dee3e8" />
+              <stop offset="85%" stopColor="#d4dae0" />
+              <stop offset="100%" stopColor="#bcc3cc" />
             </linearGradient>
 
-            {/* Corpo principal do cursor móvel (cinza-azulado metálico Mitutoyo) */}
-            <linearGradient id={`cursor-body-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor="#cfd8e3" />
-              <stop offset="12%" stopColor="#eef2f7" />
-              <stop offset="45%" stopColor="#d5dde7" />
-              <stop offset="85%" stopColor="#b8c4d2" />
-              <stop offset="100%" stopColor="#8d99a8" />
+            {/* Face retificada rebaixada na ponta dos bicos */}
+            <linearGradient id={`cad-tip-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#8d939b" />
+              <stop offset="30%" stopColor="#a7adb5" />
+              <stop offset="100%" stopColor="#9aa0a8" />
             </linearGradient>
 
-            {/* Chanfro rebaixado do nônio (superfície antirreflexo inclinada) */}
-            <linearGradient id={`vernier-bevel-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor="#e2e8f0" />
-              <stop offset="100%" stopColor="#cbd5e1" />
+            {/* Chanfro superior escuro (1/128 in) */}
+            <linearGradient id={`cad-upper-bevel-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#8f959d" />
+              <stop offset="100%" stopColor="#7c828a" />
             </linearGradient>
 
-            {/* Peça virtual acoplada */}
-            <linearGradient id={`workpiece-grad-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor="#d97706" />
-              <stop offset="50%" stopColor="#f59e0b" />
-              <stop offset="100%" stopColor="#b45309" />
+            {/* Chanfro inferior antirreflexo do nônio métrico (0,05 mm) */}
+            <linearGradient id={`cad-lower-bevel-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#a9afb7" />
+              <stop offset="18%" stopColor="#b5bbc2" />
+              <stop offset="100%" stopColor="#9fa6ae" />
             </linearGradient>
 
-            {/* Padrão de recartilhado do parafuso de trava e impulsor */}
-            <pattern id={`knurl-pattern-${uid}`} width="3" height="6" patternUnits="userSpaceOnUse">
-              <rect width="3" height="6" fill="#94a3b8" />
-              <line x1="1.5" y1="0" x2="1.5" y2="6" stroke="#334155" strokeWidth="1" />
+            {/* Corpo claro do cursor (barras superior e inferior) */}
+            <linearGradient id={`cad-slider-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#e6eaee" />
+              <stop offset="50%" stopColor="#d8dde3" />
+              <stop offset="100%" stopColor="#c2c8d0" />
+            </linearGradient>
+
+            {/* Latão da régua guia (Guia.SLDPRT) e peça virtual */}
+            <linearGradient id={`cad-brass-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#d9be5b" />
+              <stop offset="50%" stopColor="#c9aa42" />
+              <stop offset="100%" stopColor="#a58627" />
+            </linearGradient>
+
+            {/* Recartilhado cruzado (diamond knurl) do parafuso de trava */}
+            <pattern id={`cad-diamond-knurl-${uid}`} width="6" height="6" patternUnits="userSpaceOnUse">
+              <rect width="6" height="6" fill="#bfc5cd" />
+              <path d="M 0,0 L 6,6 M 6,0 L 0,6" stroke="#5b626b" strokeWidth="0.9" />
+              <path d="M 3,0 L 6,3 M 0,3 L 3,6" stroke="#eceff3" strokeWidth="0.5" opacity="0.7" />
             </pattern>
 
-            {/* Sombra realista do cursor sobre a régua fixa */}
-            <filter id={`cursor-shadow-${uid}`} x="-8%" y="-8%" width="120%" height="125%">
-              <feDropShadow dx="2" dy="3" stdDeviation="2.5" floodColor="#000000" floodOpacity="0.45" />
+            {/* Recartilhado radial fino do impulsor circular */}
+            <pattern id={`cad-wheel-knurl-${uid}`} width="3" height="8" patternUnits="userSpaceOnUse">
+              <rect width="3" height="8" fill="#cfd4db" />
+              <line x1="1.5" y1="0" x2="1.5" y2="8" stroke="#7d848e" strokeWidth="0.9" />
+            </pattern>
+
+            {/* Sombra suave realista projetada pelo paquímetro e pelo cursor */}
+            <filter id={`cad-drop-shadow-${uid}`} x="-6%" y="-6%" width="116%" height="122%">
+              <feDropShadow dx="1" dy="4" stdDeviation="3.5" floodColor="#1e293b" floodOpacity="0.22" />
             </filter>
           </defs>
 
-          {/* ================= PARTE 1: HASTE DE PROFUNDIDADE (MÓVEL) ================= */}
+          {/* ================= CAMADA 1: HASTE DE PROFUNDIDADE MÓVEL (CHANFRADA) ================= */}
           <g id="depth-rod-group">
-            <rect
-              x={1680}
-              y={144}
-              width={Math.max(36, depthRodEndX - 1680)}
-              height={7}
-              fill="#94a3b8"
-              stroke="#475569"
-              strokeWidth={0.7}
-            />
-            {/* Chanfro característico na ponta da haste de profundidade */}
-            <polygon
-              points={`${depthRodEndX},144 ${depthRodEndX + 12},144 ${depthRodEndX + 12},148 ${depthRodEndX + 5},151 ${depthRodEndX},151`}
-              fill="#cbd5e1"
-              stroke="#475569"
-              strokeWidth={0.7}
+            <path
+              d={`
+                M ${CONFIG.BEAM_RIGHT_X - 8},176
+                L ${depthRodTipX - 16},176
+                L ${depthRodTipX - 10},181
+                L ${depthRodTipX},181
+                L ${depthRodTipX},190
+                L ${CONFIG.BEAM_RIGHT_X - 8},190
+                Z
+              `}
+              fill="#b8bfc8"
+              stroke="#64748b"
+              strokeWidth={0.9}
             />
           </g>
 
-          {/* Peça virtual opcional posicionada exatamente entre os bicos externos */}
+          {/* ================= CAMADA 2: PEÇA VIRTUAL DE LATÃO (QUANDO ACOPLADA) ================= */}
           {state.coupledToWorkpiece && (
             <g aria-label="Peça virtual acoplada entre os bicos externos">
               <rect
                 x={CONFIG.JAW_ZERO_X}
-                y={224}
+                y={308}
                 width={Math.max(12, workpieceWidthPx)}
-                height={76}
-                rx={2}
-                fill={`url(#workpiece-grad-${uid})`}
-                stroke="#78350F"
-                strokeWidth={1.4}
+                height={128}
+                rx={1.5}
+                fill={`url(#cad-brass-${uid})`}
+                stroke="#7c6318"
+                strokeWidth={1.2}
+              />
+              <rect
+                x={CONFIG.JAW_ZERO_X}
+                y={416}
+                width={Math.max(12, workpieceWidthPx)}
+                height={20}
+                fill="#8c711c"
+                opacity={0.45}
               />
               <text
                 x={CONFIG.JAW_ZERO_X + Math.max(12, workpieceWidthPx) / 2}
-                y={266}
+                y={374}
                 textAnchor="middle"
                 fontSize="11"
                 fontFamily="Consolas, monospace"
                 fontWeight="700"
-                fill="#1E1B18"
+                fill="#292107"
               >
                 {workpiece.name}
               </text>
             </g>
           )}
 
-          {/* ================= PARTE 2: RÉGUA FIXA E BICOS FIXOS (MITUTOYO 530-101) ================= */}
-          <g id="fixed-beam">
-            {/* Orelha fixa superior (lado esquerdo do plano zero X = 120) */}
+          {/* ================= CAMADA 3: ESCALA FIXA + BICO FIXO + ORELHA FIXA ================= */}
+          <g id="fixed-beam" filter={`url(#cad-drop-shadow-${uid})`}>
+            {/* Orelha fixa superior (exata silhueta CAD de Render 4) */}
             <path
-              d="M 120,120 L 120,38 L 117,38 L 101,72 L 101,105 L 94,112 L 94,120 Z"
-              fill={`url(#polished-jaw-${uid})`}
-              stroke="#475569"
-              strokeWidth={1}
+              d={`
+                M 110,${CONFIG.BEAM_TOP_Y}
+                L 110,82
+                L 103,76
+                L 103,18
+                L 126,42
+                L 140,72
+                L 145,104
+                L 148,112
+                L 148,${CONFIG.BEAM_TOP_Y}
+                Z
+              `}
+              fill={`url(#cad-jaw-${uid})`}
+              stroke="#8b949e"
+              strokeWidth={0.9}
             />
-            {/* Face retificada da orelha fixa */}
-            <rect x={116} y={38} width={4} height={50} fill="#f8fafc" opacity={0.75} />
+            {/* Face interna chanfrada da orelha fixa */}
+            <polygon
+              points="103,18 124,42 132,74 110,74 103,68"
+              fill="#b0b7c0"
+              opacity={0.55}
+            />
 
-            {/* Bico fixo inferior com rebaixo característico na ponta (lado esquerdo de X = 120) */}
+            {/* Bico fixo inferior (silhueta CAD Render 4 com rebaixo retificado na ponta) */}
             <path
-              d="M 120,174 L 120,352 L 116,352 L 112,346 L 112,318 L 106,312 L 106,265 L 92,200 L 92,174 Z"
-              fill={`url(#polished-jaw-${uid})`}
-              stroke="#475569"
-              strokeWidth={1}
+              d={`
+                M 68,${CONFIG.BEAM_TOP_Y}
+                L 68,282
+                L 116,456
+                Q 126,488 148,490
+                L 148,${CONFIG.BEAM_BOTTOM_Y}
+                Z
+              `}
+              fill={`url(#cad-jaw-${uid})`}
+              stroke="#8b949e"
+              strokeWidth={0.9}
             />
-            {/* Face polida do bico fixo */}
-            <rect x={116} y={204} width={4} height={146} fill="#f8fafc" opacity={0.75} />
+            {/* Rebaixo cinza escuro na ponta retificada do bico fixo */}
+            <path
+              d="M 118,426 L 148,426 L 148,490 Q 128,488 120,462 Z"
+              fill={`url(#cad-tip-${uid})`}
+              stroke="#7b828b"
+              strokeWidth={0.7}
+            />
 
-            {/* Corpo da régua fixa cromo-acetinada (estendida até 190 mm para apoiar o nônio em 150 mm) */}
+            {/* Régua guia de latão (Guia.SLDPRT) visível nas bordas superior e inferior */}
             <rect
-              x={92}
-              y={120}
-              width={1624}
-              height={54}
-              rx={2}
-              fill={`url(#satin-beam-${uid})`}
-              stroke="#475569"
+              x={148}
+              y={CONFIG.BEAM_TOP_Y - 3}
+              width={CONFIG.BEAM_RIGHT_X - 148}
+              height={4}
+              fill={`url(#cad-brass-${uid})`}
+            />
+            <rect
+              x={148}
+              y={CONFIG.BEAM_BOTTOM_Y - 1}
+              width={CONFIG.BEAM_RIGHT_X - 148}
+              height={4}
+              fill={`url(#cad-brass-${uid})`}
+            />
+
+            {/* Corpo da régua fixa cromo-acetinada (altura real DIN 862: 16 mm = 112 px) */}
+            <rect
+              x={68}
+              y={CONFIG.BEAM_TOP_Y}
+              width={CONFIG.BEAM_RIGHT_X - 68}
+              height={CONFIG.BEAM_BOTTOM_Y - CONFIG.BEAM_TOP_Y}
+              fill={`url(#cad-beam-${uid})`}
+              stroke="#8b949e"
               strokeWidth={1}
             />
 
-            {/* Friso sutil de acabamento da régua */}
-            <line x1={94} y1={122} x2={1714} y2={122} stroke="#ffffff" strokeOpacity={0.55} strokeWidth={1} />
-            <line x1={94} y1={CONFIG.SEAM_Y} x2={1714} y2={CONFIG.SEAM_Y} stroke="#94a3b8" strokeOpacity={0.5} strokeWidth={0.8} />
+            {/* Linha sutil de divisão/relevo horizontal na face frontal da régua */}
+            <line
+              x1={68}
+              y1={CONFIG.BEAM_TOP_Y + 1}
+              x2={CONFIG.BEAM_RIGHT_X}
+              y2={CONFIG.BEAM_TOP_Y + 1}
+              stroke="#ffffff"
+              strokeOpacity={0.7}
+              strokeWidth={1}
+            />
 
-            {/* Gravação técnica na extremidade direita da régua */}
+            {/* Gravação institucional dourada à esquerda do zero (como no CAD Solid Ideas) */}
             <text
-              x={1704}
-              y={135}
+              x={150}
+              y={188}
+              textAnchor="end"
+              fontSize="14.5"
+              fontFamily="Georgia, 'Times New Roman', serif"
+              fontWeight="700"
+              fill="#b5942d"
+              letterSpacing="0.3"
+            >
+              MetroLab
+            </text>
+
+            {/* Unidades gravadas no lado direito da escala */}
+            <text
+              x={CONFIG.BEAM_RIGHT_X - 64}
+              y={156}
               textAnchor="end"
               fontSize="9"
               fontFamily="'Segoe UI', sans-serif"
               fontWeight="700"
-              fill="#334155"
-            >
-              mm • HARDENED STAINLESS
-            </text>
-            <text
-              x={1704}
-              y={169}
-              textAnchor="end"
-              fontSize="7.5"
-              fontFamily="'Segoe UI', sans-serif"
-              fontWeight="600"
               fill="#475569"
             >
-              DIN 862 • 150 mm
+              in
+            </text>
+            <text
+              x={CONFIG.BEAM_RIGHT_X - 64}
+              y={214}
+              textAnchor="end"
+              fontSize="9.5"
+              fontFamily="'Segoe UI', sans-serif"
+              fontWeight="700"
+              fill="#334155"
+            >
+              mm
             </text>
 
-            {/* Traços e numeração da escala fixa (0 a 190 mm) */}
+            {/* Dois parafusos Phillips do fim de curso na extremidade direita (Parafuso Fim de Cusro.SLDPRT) */}
+            {[CONFIG.BEAM_TOP_Y + 20, CONFIG.BEAM_BOTTOM_Y - 20].map((cy, idx) => (
+              <g key={`end-screw-${idx}`}>
+                <circle
+                  cx={CONFIG.BEAM_RIGHT_X - 18}
+                  cy={cy}
+                  r={7}
+                  fill="#cfd5dd"
+                  stroke="#64748b"
+                  strokeWidth={0.9}
+                />
+                <line
+                  x1={CONFIG.BEAM_RIGHT_X - 22}
+                  y1={cy}
+                  x2={CONFIG.BEAM_RIGHT_X - 14}
+                  y2={cy}
+                  stroke="#475569"
+                  strokeWidth={1.3}
+                />
+                <line
+                  x1={CONFIG.BEAM_RIGHT_X - 18}
+                  y1={cy - 4}
+                  x2={CONFIG.BEAM_RIGHT_X - 18}
+                  y2={cy + 4}
+                  stroke="#475569"
+                  strokeWidth={1.3}
+                />
+              </g>
+            ))}
+
+            {/* Escala superior em polegadas fracionárias (referência visual real 0..6 in) */}
+            <g id="inch-scale-ticks" opacity={0.85}>
+              {inchTicks.map((it) => (
+                <g key={`in-${it.idx}`}>
+                  <line
+                    x1={it.x}
+                    y1={CONFIG.BEAM_TOP_Y}
+                    x2={it.x}
+                    y2={it.y2}
+                    stroke="#334155"
+                    strokeWidth={it.isInch ? 1.2 : 0.75}
+                  />
+                  {it.isHalf && (
+                    <circle cx={it.x} cy={it.y2 + 4} r={1.1} fill="#475569" />
+                  )}
+                  {it.label && (
+                    <text
+                      x={it.x + 5}
+                      y={CONFIG.BEAM_TOP_Y + 34}
+                      fontSize="10"
+                      fontFamily="'Arial Narrow', 'Segoe UI', sans-serif"
+                      fontWeight="700"
+                      fill="#334155"
+                    >
+                      {it.label}
+                    </text>
+                  )}
+                </g>
+              ))}
+            </g>
+
+            {/* Escala principal métrica (0 a 190 mm) — 100% VISÍVEL E DESOBSTRUÍDA */}
             <g id="main-scale-ticks">
               {mainTicks.map((t) => {
                 const isIntHighlight = showGuideHighlight && t.mm === integerPart;
@@ -478,9 +672,9 @@ export function Caliper005PrecisionView({
                   ? '#059669'
                   : isIntHighlight
                     ? '#ea580c'
-                    : '#0f172a';
+                    : '#1e293b';
                 const strokeWidth =
-                  isMatchHighlight || isIntHighlight ? 2.5 : t.isMajor ? 1.4 : 0.9;
+                  isMatchHighlight || isIntHighlight ? 2.4 : t.isMajor ? 1.3 : 0.85;
 
                 return (
                   <g key={t.mm}>
@@ -488,16 +682,16 @@ export function Caliper005PrecisionView({
                       x1={t.x}
                       y1={t.y1}
                       x2={t.x}
-                      y2={CONFIG.SEAM_Y}
+                      y2={CONFIG.BEAM_BOTTOM_Y}
                       stroke={stroke}
                       strokeWidth={strokeWidth}
                     />
                     {t.isMajor && t.mm <= CONFIG.MAX_MM && (
                       <text
-                        x={t.x}
-                        y={135}
+                        x={t.mm === 0 ? t.x : t.x + 1}
+                        y={204}
                         textAnchor="middle"
-                        fontSize="10.5"
+                        fontSize="13"
                         fontFamily="'Arial Narrow', 'Segoe UI', sans-serif"
                         fontWeight="700"
                         fill={isIntHighlight ? '#ea580c' : '#1e293b'}
@@ -511,122 +705,215 @@ export function Caliper005PrecisionView({
             </g>
           </g>
 
-          {/* ================= PARTE 3: CURSOR MÓVEL COM JANELA ABERTA E NÔNIO 39 MM ================= */}
+          {/* ================= CAMADA 4: CURSOR MÓVEL COM FRENTE ABERTA (ESCALA LIVRE!) ================= */}
           <g
             id="vernier-group"
             transform={`translate(${translateX}, 0)`}
-            filter={`url(#cursor-shadow-${uid})`}
+            filter={`url(#cad-drop-shadow-${uid})`}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
             onPointerCancel={handlePointerUp}
             style={{ cursor: isDragging ? 'grabbing' : 'ew-resize' }}
           >
-            {/* Orelha móvel superior (lado direito do plano zero X = 120) */}
-            <path
-              d="M 120,120 L 120,38 L 123,38 L 139,72 L 139,105 L 146,112 L 146,120 Z"
-              fill={`url(#polished-jaw-${uid})`}
-              stroke="#475569"
-              strokeWidth={1}
-            />
-            <rect x={120} y={38} width={4} height={50} fill="#f8fafc" opacity={0.75} />
-
-            {/* Bico móvel inferior com rebaixo na ponta (lado direito do plano zero X = 120) */}
-            <path
-              d="M 120,174 L 120,352 L 124,352 L 128,346 L 128,318 L 134,312 L 134,265 L 148,200 L 148,174 Z"
-              fill={`url(#polished-jaw-${uid})`}
-              stroke="#475569"
-              strokeWidth={1}
-            />
-            <rect x={120} y={204} width={4} height={146} fill="#f8fafc" opacity={0.75} />
-
-            {/* Parafuso de trava superior recartilhado */}
-            <rect x={306} y={96} width={14} height={12} rx={1.5} fill="#94a3b8" stroke="#334155" strokeWidth={0.9} />
-            <rect
-              x={297}
-              y={84}
-              width={32}
-              height={13}
-              rx={2}
-              fill={`url(#knurl-pattern-${uid})`}
-              stroke="#334155"
-              strokeWidth={1}
-            />
-
-            {/* Moldura do cursor com JANELA ABERTA (evenodd) sobre a escala fixa (y = 122..158) */}
+            {/* Orelha móvel superior (espelho exato de Render 4, tocando em X = 148 no zero) */}
             <path
               d={`
-                M ${sliderLeftX},108
-                L ${sliderRightX},108
-                L ${sliderRightX},202
-                L ${sliderLeftX},202
-                Z
-                M ${windowLeftX},122
-                L ${windowRightX},122
-                L ${windowRightX},${CONFIG.SEAM_Y}
-                L ${windowLeftX},${CONFIG.SEAM_Y}
+                M 148,${CONFIG.BEAM_TOP_Y}
+                L 148,112
+                L 151,104
+                L 156,72
+                L 170,42
+                L 193,18
+                L 193,76
+                L 186,82
+                L 186,98
+                L 148,98
                 Z
               `}
-              fill={`url(#cursor-body-${uid})`}
-              fillRule="evenodd"
-              stroke="#334155"
-              strokeWidth={1.1}
+              fill={`url(#cad-jaw-${uid})`}
+              stroke="#8b949e"
+              strokeWidth={0.9}
             />
 
-            {/* Chanfro rebaixado antirreflexo do Nônio (logo abaixo de y = 158) */}
-            <polygon
-              points={`${windowLeftX},${CONFIG.SEAM_Y} ${windowRightX},${CONFIG.SEAM_Y} ${windowRightX},185 ${windowLeftX},185`}
-              fill={`url(#vernier-bevel-${uid})`}
+            {/* Parafuso de trava recartilhado superior (Parafuso Trava.SLDPRT) */}
+            <rect x={312} y={76} width={12} height={20} fill="#b8c0ca" stroke="#64748b" strokeWidth={0.8} />
+            <rect
+              x={297}
+              y={44}
+              width={42}
+              height={34}
+              rx={2}
+              fill={`url(#cad-diamond-knurl-${uid})`}
+              stroke="#5b626b"
+              strokeWidth={1}
+            />
+            <line x1={299} y1={46} x2={337} y2={46} stroke="#ffffff" strokeOpacity={0.75} strokeWidth={1.2} />
+
+            {/* Dois parafusos de regulagem da guia (Parafuso de Regulagem.SLDPRT) */}
+            {[210, 446].map((sx, idx) => (
+              <rect
+                key={`gib-screw-${idx}`}
+                x={sx - 7}
+                y={89}
+                width={14}
+                height={6}
+                rx={1}
+                fill="#adb5bf"
+                stroke="#64748b"
+                strokeWidth={0.8}
+              />
+            ))}
+
+            {/* Barra SUPERIOR do cursor (estritamente ACIMA de y = 128 — nunca cobre a escala fixa!) */}
+            <rect
+              x={sliderLeftX}
+              y={94}
+              width={sliderRightX - sliderLeftX}
+              height={12}
+              fill={`url(#cad-slider-${uid})`}
+              stroke="#8b949e"
+              strokeWidth={0.9}
+            />
+            {/* Chanfro superior escuro (nônio de 1/128 in) */}
+            <rect
+              x={sliderLeftX}
+              y={104}
+              width={sliderRightX - sliderLeftX}
+              height={CONFIG.BEAM_TOP_Y - 104}
+              fill={`url(#cad-upper-bevel-${uid})`}
               stroke="#64748b"
               strokeWidth={0.8}
             />
+            {/* Traços do nônio superior 1/128" */}
+            <g opacity={0.9}>
+              {inchVernierTicks.map((vt) => (
+                <g key={`inv-${vt.i}`}>
+                  <line
+                    x1={vt.x}
+                    y1={CONFIG.BEAM_TOP_Y}
+                    x2={vt.x}
+                    y2={vt.i % 4 === 0 ? CONFIG.BEAM_TOP_Y - 16 : CONFIG.BEAM_TOP_Y - 11}
+                    stroke="#1e293b"
+                    strokeWidth={vt.i % 4 === 0 ? 1.1 : 0.75}
+                  />
+                  {vt.label && (
+                    <text
+                      x={vt.x + 3}
+                      y={113}
+                      fontSize="8.5"
+                      fontFamily="'Arial Narrow', 'Segoe UI', sans-serif"
+                      fontWeight="700"
+                      fill="#1e293b"
+                    >
+                      {vt.label}
+                    </text>
+                  )}
+                </g>
+              ))}
+              <text
+                x={276}
+                y={122}
+                fontSize="8"
+                fontFamily="'Segoe UI', sans-serif"
+                fontWeight="700"
+                fill="#1e293b"
+              >
+                1/128 in
+              </text>
+            </g>
 
-            {/* Gravações institucionais Mitutoyo 530-101 no corpo do cursor */}
-            <text
-              x={160}
-              y={118}
-              fontSize="9.5"
-              fontFamily="'Arial Black', Impact, sans-serif"
-              fill="#1e293b"
-              letterSpacing="-0.2"
-            >
-              MetroLab
-            </text>
-            <text
-              x={224}
-              y={118}
-              fontSize="7.5"
-              fontFamily="'Segoe UI', sans-serif"
-              fontWeight="700"
-              fill="#334155"
-            >
-              530-101 • 0,05 mm
-            </text>
-            <text
-              x={496}
-              y={196}
-              textAnchor="end"
-              fontSize="7.5"
-              fontFamily="'Segoe UI', sans-serif"
-              fontWeight="700"
-              fill="#334155"
-            >
-              1/20 mm • NÔNIO LONGO 39 mm
-            </text>
+            {/* Impulsor circular recartilhado (protrusão inferior direita — Render 4) */}
+            <g>
+              <path
+                d={`
+                  M ${thumbWheelCx - 28},296
+                  A 28,28 0 0,0 ${thumbWheelCx + 28},296
+                  Z
+                `}
+                fill={`url(#cad-wheel-knurl-${uid})`}
+                stroke="#7d848e"
+                strokeWidth={1}
+              />
+            </g>
 
-            {/* Impulsor de polegar recartilhado inferior */}
+            {/* Bico móvel inferior (espelho exato de Render 4, tocando X = 148 no zero) */}
+            <path
+              d={`
+                M 148,${CONFIG.BEAM_BOTTOM_Y}
+                L 148,490
+                Q 170,488 180,456
+                L 228,282
+                L 228,${CONFIG.BEAM_BOTTOM_Y}
+                Z
+              `}
+              fill={`url(#cad-jaw-${uid})`}
+              stroke="#8b949e"
+              strokeWidth={0.9}
+            />
+            {/* Rebaixo cinza escuro na ponta retificada do bico móvel */}
+            <path
+              d="M 148,426 L 178,426 L 176,462 Q 168,488 148,490 Z"
+              fill={`url(#cad-tip-${uid})`}
+              stroke="#7b828b"
+              strokeWidth={0.7}
+            />
+
+            {/* Barra INFERIOR do cursor (estritamente ABAIXO de y = 240 — nunca cobre a escala fixa!) */}
+            {/* Chanfro antirreflexo do Nônio 0,05 mm */}
             <rect
-              x={198}
-              y={202}
-              width={44}
-              height={14}
-              rx={2}
-              fill={`url(#knurl-pattern-${uid})`}
-              stroke="#334155"
+              x={sliderLeftX}
+              y={CONFIG.BEAM_BOTTOM_Y}
+              width={sliderRightX - sliderLeftX}
+              height={34}
+              fill={`url(#cad-lower-bevel-${uid})`}
+              stroke="#7c848e"
+              strokeWidth={0.9}
+            />
+            {/* Corpo inferior claro do cursor */}
+            <rect
+              x={sliderLeftX}
+              y={CONFIG.BEAM_BOTTOM_Y + 34}
+              width={sliderRightX - sliderLeftX}
+              height={22}
+              fill={`url(#cad-slider-${uid})`}
+              stroke="#8b949e"
+              strokeWidth={0.9}
+            />
+            {/* Linha sutil de brilho na borda superior da saia */}
+            <line
+              x1={sliderLeftX + 1}
+              y1={CONFIG.BEAM_BOTTOM_Y + 35}
+              x2={sliderRightX - 1}
+              y2={CONFIG.BEAM_BOTTOM_Y + 35}
+              stroke="#ffffff"
+              strokeOpacity={0.7}
               strokeWidth={1}
             />
 
-            {/* Traços do Nônio (deslocados visualmente se houver ângulo de paralaxe != 0°) */}
+            {/* Gravação 0,05 mm no chanfro direito (exatamente como no Render 4) */}
+            <text
+              x={sliderRightX - 12}
+              y={CONFIG.BEAM_BOTTOM_Y + 21}
+              textAnchor="end"
+              fontSize="8.5"
+              fontFamily="'Segoe UI', sans-serif"
+              fontWeight="700"
+              fill="#334155"
+            >
+              0,05mm
+            </text>
+
+            {/* Área transparente clicável sobre o vão aberto para facilitar o arraste do cursor */}
+            <rect
+              x={sliderLeftX}
+              y={CONFIG.BEAM_TOP_Y}
+              width={sliderRightX - sliderLeftX}
+              height={CONFIG.BEAM_BOTTOM_Y - CONFIG.BEAM_TOP_Y}
+              fill="transparent"
+            />
+
+            {/* Traços do Nônio Métrico 0,05 mm (deslocados visualmente se houver paralaxe != 0°) */}
             <g
               id="vernier-scale-ticks"
               transform={`translate(${vernierParallaxOffsetPx.toFixed(2)}, 0)`}
@@ -634,27 +921,27 @@ export function Caliper005PrecisionView({
               {vernierTicks.map((vt) => {
                 const isMatch = showGuideHighlight && vt.i === vernierIndex;
                 const isZero = showGuideHighlight && vt.i === 0;
-                const stroke = isMatch ? '#059669' : isZero ? '#ea580c' : '#0f172a';
-                const strokeWidth = isMatch || isZero ? 2.5 : vt.isEven ? 1.4 : 0.9;
+                const stroke = isMatch ? '#059669' : isZero ? '#ea580c' : '#1e293b';
+                const strokeWidth = isMatch || isZero ? 2.5 : vt.isEven ? 1.3 : 0.85;
                 return (
                   <g key={vt.i}>
                     <line
                       x1={vt.x}
-                      y1={CONFIG.SEAM_Y}
+                      y1={CONFIG.BEAM_BOTTOM_Y}
                       x2={vt.x}
-                      y2={vt.isEven ? CONFIG.SEAM_Y + 14 : CONFIG.SEAM_Y + 9}
+                      y2={vt.isEven ? CONFIG.BEAM_BOTTOM_Y + 18 : CONFIG.BEAM_BOTTOM_Y + 12}
                       stroke={stroke}
                       strokeWidth={strokeWidth}
                     />
                     {vt.isEven && (
                       <text
                         x={vt.x}
-                        y={CONFIG.SEAM_Y + 24}
+                        y={CONFIG.BEAM_BOTTOM_Y + 30}
                         textAnchor="middle"
-                        fontSize="9.5"
+                        fontSize="10"
                         fontFamily="'Arial Narrow', 'Segoe UI', sans-serif"
                         fontWeight="700"
-                        fill={isMatch ? '#059669' : isZero ? '#ea580c' : '#0f172a'}
+                        fill={isMatch ? '#059669' : isZero ? '#ea580c' : '#1e293b'}
                       >
                         {vt.label}
                       </text>
@@ -668,11 +955,11 @@ export function Caliper005PrecisionView({
 
         {/* Optical Loupe Panel (3,5× magnified seam view, aligned to active coincidence) */}
         {state.magnifierOpen && (
-          <div className="mx-auto mt-3 max-w-[780px] px-3">
+          <div className="mx-auto mt-4 max-w-[780px] px-3">
             <div className="overflow-hidden rounded-sm border-2 border-[#D95D00] bg-[#0B0F14] shadow-xl">
               <div className="flex items-center justify-between border-b border-slate-800 px-3 py-1.5 font-mono text-[11px] font-bold uppercase tracking-wider">
                 <span className="text-slate-200">
-                  Lupa Óptica • Ampliação 3,5× (Mitutoyo 530-101 • 0,05 mm)
+                  Lupa Óptica • Ampliação 3,5× (Nônio Longo 39 mm / 0,05 mm)
                 </span>
                 <span className="text-[#10B981]">
                   {hideAnswerHints
@@ -691,18 +978,17 @@ export function Caliper005PrecisionView({
               >
                 <defs>
                   <linearGradient id={`loupe-beam-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
-                    <stop offset="0%" stopColor="#d8dee6" />
-                    <stop offset="30%" stopColor="#eef2f6" />
-                    <stop offset="100%" stopColor="#c4cdd8" />
+                    <stop offset="0%" stopColor="#e7ebef" />
+                    <stop offset="100%" stopColor="#cfd5dc" />
                   </linearGradient>
                   <linearGradient id={`loupe-bevel-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
-                    <stop offset="0%" stopColor="#e2e8f0" />
-                    <stop offset="100%" stopColor="#cbd5e1" />
+                    <stop offset="0%" stopColor="#b5bbc2" />
+                    <stop offset="100%" stopColor="#9fa6ae" />
                   </linearGradient>
                 </defs>
-                {/* Satin-chrome upper beam background */}
+                {/* Satin-steel upper beam background */}
                 <rect x={0} y={0} width={700} height={58} fill={`url(#loupe-beam-${uid})`} />
-                {/* Vernier bevel lower background */}
+                {/* Anti-glare vernier bevel lower background */}
                 <rect x={0} y={58} width={700} height={58} fill={`url(#loupe-bevel-${uid})`} />
                 <line x1={0} y1={58} x2={700} y2={58} stroke="#475569" strokeWidth={1.2} />
 
@@ -720,7 +1006,7 @@ export function Caliper005PrecisionView({
                           y1={t.isMajor ? 22 : t.isMedium ? 32 : 40}
                           x2={lx}
                           y2={58}
-                          stroke={isMatchH ? '#059669' : isIntH ? '#ea580c' : '#0f172a'}
+                          stroke={isMatchH ? '#059669' : isIntH ? '#ea580c' : '#1e293b'}
                           strokeWidth={isMatchH || isIntH ? 3 : t.isMajor ? 1.8 : 1.1}
                         />
                         {t.isMajor && (
@@ -731,7 +1017,7 @@ export function Caliper005PrecisionView({
                             fontSize="12"
                             fontFamily="'Arial Narrow', 'Segoe UI', sans-serif"
                             fontWeight="700"
-                            fill={isIntH ? '#ea580c' : '#0f172a'}
+                            fill={isIntH ? '#ea580c' : '#1e293b'}
                           >
                             {t.mm}
                           </text>
@@ -754,7 +1040,7 @@ export function Caliper005PrecisionView({
                         y1={58}
                         x2={lx}
                         y2={vt.isEven ? 90 : 80}
-                        stroke={isMatchH ? '#059669' : isZeroH ? '#ea580c' : '#0f172a'}
+                        stroke={isMatchH ? '#059669' : isZeroH ? '#ea580c' : '#1e293b'}
                         strokeWidth={isMatchH || isZeroH ? 3 : vt.isEven ? 1.8 : 1.1}
                       />
                       {vt.isEven && (
@@ -765,7 +1051,7 @@ export function Caliper005PrecisionView({
                           fontSize="12"
                           fontFamily="'Arial Narrow', 'Segoe UI', sans-serif"
                           fontWeight="700"
-                          fill={isMatchH ? '#059669' : isZeroH ? '#ea580c' : '#0f172a'}
+                          fill={isMatchH ? '#059669' : isZeroH ? '#ea580c' : '#1e293b'}
                         >
                           {vt.label}
                         </text>
