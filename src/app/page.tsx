@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, CheckCircle2, ClipboardList, Compass, X } from 'lucide-react';
 import { AuthModal } from '@/components/auth/AuthModal';
+import { CheckoutModal } from '@/components/billing/CheckoutModal';
 import { CertificatePrintView } from '@/components/certificates/CertificatePrintView';
 import { CertificateVerifyModal } from '@/components/certificates/CertificateVerifyModal';
 import { InstrumentStage } from '@/components/instruments/InstrumentStage';
@@ -16,6 +17,7 @@ import { MyClassesPanel } from '@/components/student/MyClassesPanel';
 import { TeacherDashboard } from '@/components/teacher/TeacherDashboard';
 import { LearningTracksPanel } from '@/components/tracks/LearningTracksPanel';
 import type { MetroLabCertificate } from '@/domain/certificates';
+import type { PlanProductId } from '@/domain/plans';
 import { getLearningTrack, TRACK_PASSING_SCORE } from '@/domain/tracks';
 import { useDimensioAuth } from '@/hooks/useDimensioAuth';
 import { useMetrologySession } from '@/hooks/useMetrologySession';
@@ -29,6 +31,12 @@ export default function HomePage() {
   const [projectionMode, setProjectionMode] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalView, setAuthModalView] = useState<'login' | 'register'>('login');
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [checkoutPlanId, setCheckoutPlanId] = useState<PlanProductId>('student_plus_semester');
+  const [paymentBanner, setPaymentBanner] = useState<{
+    kind: 'success' | 'pending' | 'failure';
+    text: string;
+  } | null>(null);
   const [verifyModalOpen, setVerifyModalOpen] = useState(false);
   const [verifyInitialCode, setVerifyInitialCode] = useState<string | null>(null);
   const [activeCertificate, setActiveCertificate] = useState<MetroLabCertificate | null>(null);
@@ -65,7 +73,7 @@ export default function HomePage() {
     });
   };
 
-  // Public verification deep-link via `?verifyCert=ML-YYYY-XXXXXX` (works even without login)
+  // Public verification deep-link (`?verifyCert=...`) & payment return banner (`?payment=success|pending|failure`)
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
@@ -74,7 +82,29 @@ export default function HomePage() {
       setVerifyInitialCode(certCode.trim().toUpperCase());
       setVerifyModalOpen(true);
     }
+    const paymentStatus = params.get('payment');
+    if (paymentStatus === 'success') {
+      setPaymentBanner({
+        kind: 'success',
+        text: 'Pagamento aprovado! Sua assinatura MetroLab está sendo sincronizada em tempo real pelo webhook do Mercado Pago.',
+      });
+    } else if (paymentStatus === 'pending') {
+      setPaymentBanner({
+        kind: 'pending',
+        text: 'Pagamento em processamento. Assim que o Pix ou cartão for confirmado, seu acesso será liberado automaticamente.',
+      });
+    } else if (paymentStatus === 'failure') {
+      setPaymentBanner({
+        kind: 'failure',
+        text: 'O pagamento não foi concluído. Você pode tentar novamente a qualquer momento via Pix ou cartão.',
+      });
+    }
   }, []);
+
+  const openCheckout = (planId: PlanProductId = 'student_plus_semester') => {
+    setCheckoutPlanId(planId);
+    setCheckoutOpen(true);
+  };
 
   const { syncTrackProgressForUser } = session;
 
@@ -171,6 +201,28 @@ export default function HomePage() {
 
         <main className={`min-w-0 flex-1 ${projectionMode ? 'p-2 sm:p-3' : 'p-3 sm:p-4 lg:p-5'}`}>
           <div className={`mx-auto ${projectionMode ? 'max-w-none' : 'max-w-[1440px]'}`}>
+            {paymentBanner && (
+              <div
+                role="status"
+                className={`mb-4 flex items-center justify-between gap-2 rounded-sm border px-4 py-2.5 text-xs font-medium ${
+                  paymentBanner.kind === 'success'
+                    ? 'border-emerald-500/50 bg-emerald-500/12 text-emerald-900 dark:text-emerald-200'
+                    : paymentBanner.kind === 'pending'
+                      ? 'border-[#D4AF37]/60 bg-[#D4AF37]/12 text-[#92400E] dark:text-[#FDE047]'
+                      : 'border-[#B70011]/50 bg-[#B70011]/10 text-[#991B1B] dark:text-rose-200'
+                }`}
+              >
+                <span>{paymentBanner.text}</span>
+                <button
+                  type="button"
+                  onClick={() => setPaymentBanner(null)}
+                  className="opacity-70 hover:opacity-100"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+
             {session.assignmentNotice && (
               <div className="mb-4 flex items-center justify-between gap-2 rounded-sm border border-[#D4A017]/50 bg-[#D4A017]/10 px-4 py-2.5 text-xs font-medium text-[#92400E] dark:text-[#FDE047]">
                 <span>{session.assignmentNotice}</span>
@@ -212,6 +264,7 @@ export default function HomePage() {
                   setProjectionMode(true);
                 }}
                 onOpenTracks={() => session.setActiveTab('tracks')}
+                onOpenCheckout={openCheckout}
                 onOpenVerifyCertificate={() => {
                   setVerifyInitialCode(null);
                   setVerifyModalOpen(true);
@@ -246,6 +299,7 @@ export default function HomePage() {
                   setVerifyInitialCode(null);
                   setVerifyModalOpen(true);
                 }}
+                onOpenCheckout={openCheckout}
                 onOpenAuth={openAuthModal}
               />
             ) : session.activeTab === 'history' ? (
@@ -428,6 +482,14 @@ export default function HomePage() {
         initialView={authModalView}
         auth={auth}
         onClose={() => setAuthModalOpen(false)}
+      />
+
+      <CheckoutModal
+        isOpen={checkoutOpen}
+        initialPlanId={checkoutPlanId}
+        user={auth.user}
+        onClose={() => setCheckoutOpen(false)}
+        onRequireLogin={() => openAuthModal('login')}
       />
 
       <CertificateVerifyModal

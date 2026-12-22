@@ -1,0 +1,23 @@
+{
+  "name": "metrolab-functions",
+  "version": "1.0.0",
+  "description": "Firebase Cloud Functions v2 para Checkout e Webhook Mercado Pago (MetroLab / DIMENSIO)",
+  "main": "lib/index.js",
+  "engines": {
+    "node": "20"
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "serve": "npm run build && firebase emulators:start --only functions",
+    "deploy": "firebase deploy --only functions"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0",
+    "firebase-functions": "^6.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.3"
+  }
+}

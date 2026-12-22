@@ -21,6 +21,7 @@ import {
   buildCertificateRecord,
   type MetroLabCertificate,
 } from '@/domain/certificates';
+import type { PlanProductId } from '@/domain/plans';
 import {
   canAccessTrack,
   computeTrackProgress,
@@ -41,6 +42,7 @@ interface LearningTracksPanelProps {
   onCertificateIssued: (cert: MetroLabCertificate) => void;
   onOpenCertificate: (cert: MetroLabCertificate) => void;
   onOpenVerifyModal: () => void;
+  onOpenCheckout: (planId?: PlanProductId) => void;
   onOpenAuth: (view?: 'login' | 'register') => void;
 }
 
@@ -65,6 +67,7 @@ export function LearningTracksPanel({
   onCertificateIssued,
   onOpenCertificate,
   onOpenVerifyModal,
+  onOpenCheckout,
   onOpenAuth,
 }: LearningTracksPanelProps) {
   const [plusModalTrack, setPlusModalTrack] = useState<LearningTrackSpec | null>(null);
@@ -74,6 +77,7 @@ export function LearningTracksPanel({
   const subscription = user
     ? {
         plan: user.plan ?? 'free',
+        planExpiresAt: user.planExpiresAt ?? null,
         unlockedTrackIds: user.unlockedTrackIds ?? [],
         role: user.role,
       }
@@ -382,11 +386,11 @@ export function LearningTracksPanel({
                 {!hasAccess ? (
                   <button
                     type="button"
-                    onClick={() => setPlusModalTrack(track)}
+                    onClick={() => onOpenCheckout('student_plus_semester')}
                     className="inline-flex items-center gap-1.5 rounded-sm bg-[#1E2025] px-3.5 py-1.5 text-xs font-bold text-[#D4AF37] transition-colors hover:bg-slate-800"
                   >
                     <Sparkles className="h-3.5 w-3.5" />
-                    Conhecer Plano Plus
+                    Assinar Plano Plus
                   </button>
                 ) : eligibleForCert ? (
                   <button

@@ -59,7 +59,7 @@ service cloud.firestore {
         && request.resource.data.status == 'pending';
 
       // ONLY approved admins can alter role or status (prevents self-promotion to teacher/admin)
-      // Regular users may only update their own non-privileged name / registrationId / lastLoginAt
+      // Regular users may only update their own non-privileged fields and NEVER plan/planExpiresAt
       allow update: if (
         isAdmin()
         && isValidRole(request.resource.data.role)
@@ -68,6 +68,7 @@ service cloud.firestore {
       ) || (
         isSignedIn()
         && request.auth.uid == uid
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'status', 'credits', 'uid', 'plan', 'planExpiresAt'])
         && request.resource.data.uid == resource.data.uid
         && request.resource.data.role == resource.data.role
         && request.resource.data.status == resource.data.status
@@ -160,6 +161,12 @@ service cloud.firestore {
 
       // Issued certificates are permanently immutable
       allow update, delete: if false;
+    }
+
+    // ==================== MERCADO PAGO PAYMENTS (ADMIN SDK ONLY) ====================
+    match /payments/{paymentId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow write: if false;
     }
 
     // Default deny for everything else

@@ -5,6 +5,7 @@
 
 import type { DimensioUserRole, SubscriptionPlan } from './auth';
 import { generateExercise } from './exercises';
+import { isSubscriptionActive } from './plans';
 import type { DifficultyLevel, ExercisePrompt, InstrumentId } from './types';
 
 export type TrackId =
@@ -73,6 +74,7 @@ export interface TrackProgressSummary {
 
 export interface UserSubscriptionContext {
   plan?: SubscriptionPlan | null;
+  planExpiresAt?: string | null;
   unlockedTrackIds?: readonly string[] | null;
   role?: DimensioUserRole | null;
 }
@@ -458,7 +460,8 @@ export function buildTrackStepExercises(
  */
 export function canAccessTrack(
   userSubscription: UserSubscriptionContext | null | undefined,
-  trackId: TrackId
+  trackId: TrackId,
+  nowMs: number = Date.now()
 ): boolean {
   const track = getLearningTrack(trackId);
   if (track.isFree) return true;
@@ -468,8 +471,13 @@ export function canAccessTrack(
     return true;
   }
   if (
-    userSubscription.plan === 'student_plus' ||
-    userSubscription.plan === 'institution'
+    isSubscriptionActive(
+      {
+        plan: userSubscription.plan,
+        planExpiresAt: userSubscription.planExpiresAt,
+      },
+      nowMs
+    )
   ) {
     return true;
   }

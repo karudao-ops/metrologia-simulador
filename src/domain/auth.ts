@@ -3,11 +3,12 @@
  * Zero React/DOM/Firebase SDK dependencies — 100% unit-testable with Vitest.
  */
 
+import type { SubscriptionPlan } from './plans';
+export type { SubscriptionPlan } from './plans';
+
 export type DimensioUserRole = 'student' | 'teacher' | 'admin';
 
 export type DimensioAccountStatus = 'pending' | 'approved' | 'suspended';
-
-export type SubscriptionPlan = 'free' | 'student_plus' | 'institution';
 
 export interface DimensioUserProfile {
   uid: string;
@@ -16,6 +17,7 @@ export interface DimensioUserProfile {
   role: DimensioUserRole;
   status: DimensioAccountStatus;
   plan?: SubscriptionPlan;
+  planExpiresAt?: string;
   unlockedTrackIds?: string[];
   registrationId: string;
   createdAt: string;
@@ -431,7 +433,15 @@ export function coerceDimensioUserProfile(raw: unknown): DimensioUserProfile | n
         : undefined;
 
   const plan: SubscriptionPlan =
-    obj.plan === 'student_plus' || obj.plan === 'institution' ? obj.plan : 'free';
+    obj.plan === 'student_plus' ||
+    obj.plan === 'teacher_pro' ||
+    obj.plan === 'institution'
+      ? obj.plan
+      : 'free';
+  const planExpiresAt =
+    typeof obj.planExpiresAt === 'string' && obj.planExpiresAt.trim()
+      ? obj.planExpiresAt.trim()
+      : undefined;
   const unlockedTrackIds = Array.isArray(obj.unlockedTrackIds)
     ? obj.unlockedTrackIds.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
     : undefined;
@@ -443,6 +453,7 @@ export function coerceDimensioUserProfile(raw: unknown): DimensioUserProfile | n
     role,
     status,
     plan,
+    ...(planExpiresAt ? { planExpiresAt } : {}),
     ...(unlockedTrackIds && unlockedTrackIds.length > 0 ? { unlockedTrackIds } : {}),
     registrationId:
       typeof obj.registrationId === 'string' ? obj.registrationId.trim() : '',

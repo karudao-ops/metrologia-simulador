@@ -21,12 +21,14 @@ import {
   getDoc,
   getDocs,
   getFirestore,
+  onSnapshot,
   query,
   setDoc,
   updateDoc,
   where,
   type Firestore,
 } from 'firebase/firestore';
+import { getFunctions, httpsCallable, type Functions } from 'firebase/functions';
 import {
   buildDimensioAdminPatch,
   buildDimensioSignupDocument,
@@ -43,6 +45,7 @@ import {
   normalizeCertificateCode,
   type MetroLabCertificate,
 } from '@/domain/certificates';
+import type { PlanProductId } from '@/domain/plans';
 import {
   createDimensioClassDraft,
   normalizeInviteCode,
@@ -72,11 +75,13 @@ export function isFirebaseConfigured(): boolean {
 let cachedApp: FirebaseApp | null = null;
 let cachedAuth: Auth | null = null;
 let cachedDb: Firestore | null = null;
+let cachedFunctions: Functions | null = null;
 
 export function getFirebaseServices(): {
   app: FirebaseApp;
   auth: Auth;
   db: Firestore;
+  functions: Functions;
 } | null {
   if (typeof window === 'undefined' || !isFirebaseConfigured()) {
     return null;
@@ -85,11 +90,13 @@ export function getFirebaseServices(): {
     cachedApp = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
     cachedAuth = getAuth(cachedApp);
     cachedDb = getFirestore(cachedApp);
+    cachedFunctions = getFunctions(cachedApp, 'southamerica-east1');
   }
   return {
     app: cachedApp,
     auth: cachedAuth!,
     db: cachedDb!,
+    functions: cachedFunctions!,
   };
 }
 
@@ -259,7 +266,14 @@ export function subscribeDimensioAuth(
     return () => {};
   }
 
-  return onAuthStateChanged(services.auth, async (fbUser) => {
+  let unsubProfile: (() => void) | null = null;
+
+  const unsubAuth = onAuthStateChanged(services.auth, async (fbUser) => {
+    if (unsubProfile) {
+      unsubProfile();
+      unsubProfile = null;
+    }
+
     if (!fbUser) {
       onChange(null, null);
       return;
@@ -267,10 +281,33 @@ export function subscribeDimensioAuth(
     try {
       const profile = await ensureUserProfile(fbUser);
       onChange(profile, fbUser);
+
+      // Real-time Firestore listener so plan upgrades from Mercado Pago webhook unlock immediately
+      unsubProfile = onSnapshot(
+        doc(services.db, 'users', fbUser.uid),
+        (snap) => {
+          if (!snap.exists()) return;
+          const liveProfile = coerceDimensioUserProfile({
+            uid: fbUser.uid,
+            ...snap.data(),
+          });
+          if (liveProfile) {
+            onChange(liveProfile, fbUser);
+          }
+        },
+        () => {
+          // Ignore transient snapshot errors; initial profile remains active
+        }
+      );
     } catch {
       onChange(null, fbUser);
     }
   });
+
+  return () => {
+    if (unsubProfile) unsubProfile();
+    unsubAuth();
+  };
 }
 
 // ==================== ADMIN USER MANAGEMENT ====================
@@ -500,6 +537,29 @@ export async function listUserCertificates(uid: string): Promise<MetroLabCertifi
     if (coerced) out.push(coerced);
   });
   return out;
+}
+
+// ==================== MERCADO PAGO CHECKOUT (CLOUD FUNCTIONS V2) ====================
+
+export interface CheckoutPreferenceResult {
+  preferenceId: string;
+  initPoint: string;
+  sandboxInitPoint: string;
+}
+
+export async function createMercadoPagoCheckout(
+  planId: PlanProductId
+): Promise<CheckoutPreferenceResult> {
+  const services = getFirebaseServices();
+  if (!services) {
+    throw new Error('Firebase não configurado neste ambiente.');
+  }
+  const callable = httpsCallable<{ planId: PlanProductId }, CheckoutPreferenceResult>(
+    services.functions,
+    'createCheckout'
+  );
+  const response = await callable({ planId });
+  return response.data;
 }
 
 export async function listStudentAttempts(studentId: string): Promise<MetrologyAttempt[]> {

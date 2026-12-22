@@ -31,6 +31,7 @@ import {
   type DimensioUserProfile,
 } from '@/domain/auth';
 import { CATEGORY_METADATA, getInstrumentsByCategory } from '@/domain/catalog';
+import type { PlanProductId } from '@/domain/plans';
 import type { InstrumentCategory, InstrumentId } from '@/domain/types';
 
 interface MetroLabLandingProps {
@@ -39,6 +40,7 @@ interface MetroLabLandingProps {
   onEnterSimulator: (instrumentId?: InstrumentId) => void;
   onEnterProjectionMode: () => void;
   onOpenTracks: () => void;
+  onOpenCheckout: (planId?: PlanProductId) => void;
   onOpenVerifyCertificate: () => void;
   onOpenAuth: (initialView?: 'login' | 'register') => void;
   onOpenTeacherDashboard: () => void;
@@ -117,6 +119,7 @@ export function MetroLabLanding({
   onEnterSimulator,
   onEnterProjectionMode,
   onOpenTracks,
+  onOpenCheckout,
   onOpenVerifyCertificate,
   onOpenAuth,
   onOpenTeacherDashboard,
@@ -777,11 +780,11 @@ export function MetroLabLanding({
 
             <button
               type="button"
-              onClick={() => setPlanModal('student_plus')}
+              onClick={() => onOpenCheckout('student_plus_semester')}
               className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-sm bg-[#D4AF37] px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-[#1E2025] transition-colors hover:bg-[#E5C158]"
             >
               <Award className="h-4 w-4" />
-              Solicitar Desbloqueio Plus
+              Assinar Aluno Plus (R$ 19,90)
             </button>
           </article>
 
@@ -829,11 +832,11 @@ export function MetroLabLanding({
 
             <button
               type="button"
-              onClick={() => setPlanModal('teacher_pro')}
+              onClick={() => onOpenCheckout('teacher_pro_monthly')}
               className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-sm bg-[#1E2025] px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-[#D4AF37] transition-colors hover:bg-slate-800"
             >
               <Users className="h-4 w-4" />
-              Solicitar Acesso Docente / Escola
+              Assinar Professor Pro (A partir de R$ 19,90)
             </button>
           </article>
         </div>
